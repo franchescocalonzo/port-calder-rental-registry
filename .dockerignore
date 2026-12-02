@@ -1,0 +1,11 @@
+.git
+.github
+.claude
+.DS_Store
+docs
+materials
+**/node_modules
+**/__pycache__
+**/*.pyc
+frontend
+*.md
