@@ -26,6 +26,7 @@ backend/
 ├── requirements.txt
 ├── Dockerfile
 ├── entrypoint.sh                # startup order: checks, wait for DB, migrate, seed, serve
+├── gunicorn.conf.py             # the production server settings (port, workers, startup log line)
 ├── config/                      # Django project: settings, urls, wsgi
 └── registry/                    # Single Django app
     ├── models.py                # Property, Unit, Fee, FeeBalance, Payment
@@ -46,6 +47,8 @@ backend/
     ├── management/commands/seed_registry.py   # runs importing.py on seed/registry.json
     ├── management/commands/seed_demo_users.py # creates the demo staff users
     ├── management/commands/rebuild_balances.py # recalculates balances from the payments ledger
+    ├── management/commands/wait_for_database.py # waits until the database accepts connections
+    ├── management/commands/announce_startup.py  # writes the startup log lines used by entrypoint.sh
     └── tests/
 ```
 
@@ -409,7 +412,7 @@ All settings come from environment variables (no secrets in code). The full tabl
 
 Safety checks run first, before waiting for the database, migrating or seeding, so a bad configuration stops the deploy early with a clear message instead of failing halfway.
 
-When `DJANGO_DEBUG` is off, `registry/checks.py` (registered as Django system checks) raises an error if any of these is true:
+When `DJANGO_DEBUG` is off, `registry/checks.py` (registered as Django system checks) raises an error if any of these is true. "Off" is decided once from the environment as the `PRODUCTION_MODE` setting, not read from Django's `DEBUG` at run time, because Django's test runner switches `DEBUG` off while tests run:
 
 - `DJANGO_SECRET_KEY` is missing, too short (under 50 characters) or still the development placeholder
 - `DJANGO_ALLOWED_HOSTS` is empty
@@ -501,7 +504,7 @@ What this means for the design:
 - **Cold start:** startup runs checks, migrate and seed before serving. All are quick and idempotent. The README tells reviewers the first request may take about a minute.
 - **Blueprint:** a `render.yaml` at the repo root describes the web service: Docker runtime, `backend/Dockerfile`, `healthCheckPath: /api/health/`, and environment variables. Secrets are marked as set in the dashboard, not stored in the file. Verify field names against the Blueprint reference when writing it.
 - **Migrations run in `entrypoint.sh`**, not in a Render pre-deploy step, because pre-deploy commands could not be confirmed for the free plan. This also keeps Docker Compose and Render identical.
-- **Dockerfile:** slim Python image, dependencies pinned, non-root user, `PYTHONUNBUFFERED=1`, binds to `$PORT`.
+- **Dockerfile:** slim Python image, dependencies pinned, non-root user, `PYTHONUNBUFFERED=1`, binds to `$PORT`. It is built from the repository root (`docker build -f backend/Dockerfile .`), so it can copy the seed file into the image.
 - Deploy order and the runbook are in [DESIGN.md](../DESIGN.md).
 
 ## 8. Tests (required by the brief)

@@ -1,6 +1,6 @@
 # DESIGN.md: Port Calder Rental Registry
 
-Status: design only. No application code exists yet. This file is committed before any implementation, as the brief requires.
+Status: built. This file was committed before any application code, as the brief requires, and has been kept in step with the build.
 
 This is the overview. For technical or specific detail, follow the links.
 
@@ -107,7 +107,7 @@ CORS: local development allows `http://localhost:5173`. Production allows only t
 | Service | Notes |
 |---|---|
 | `db` | Official `postgres` image (multi-arch), named volume, `pg_isready` healthcheck |
-| `backend` | Built from `backend/Dockerfile` (python slim, multi-arch). Startup order: safety checks first (stops on a bad configuration), wait for `db`, `migrate`, `seed_registry`, `seed_demo_users`, then the server on `$PORT` (default 8000). Details in [BACKEND.md](docs/BACKEND.md) 6.1. |
+| `backend` | Built from `backend/Dockerfile` with the repository root as the build context (python slim, multi-arch; the seed file is copied into the image). Startup order: safety checks first (stops on a bad configuration), wait for `db`, `migrate`, `seed_registry`, `seed_demo_users`, then the server on `$PORT` (default 8000). Details in [BACKEND.md](docs/BACKEND.md) 6.1. |
 | `frontend` | Built from `frontend/Dockerfile`. Runs the Vite dev server on port 5173 with `VITE_API_URL` pointing at the backend. |
 
 `docker compose up` is the only command needed. The compose file doesn't depend on any hosting provider.

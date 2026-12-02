@@ -5,11 +5,11 @@
 
 ## Creating Design.md 
 
-Status: first version, written during the design phase. No application code exists yet, so the code review section is short and I will fill it in as I build.
+Status: the backend, frontend, Docker setup and CI are built and checked. The deployment (Render and Vercel) is not done yet, and no screen reader check has been done yet.
 
 ## 1. Tools and setup
 
-**Tool:** Claude Code (the CLI), running Sonnet 5.5. I used it as a development assistant for reading the brief, researching, and writing the design docs.
+**Tool:** Claude Code (the CLI), running Sonnet 5.5. I used it as a development assistant for reading the brief, researching, writing the design docs, and then writing the code from those docs.
 
 **How I set it up**
 
@@ -24,7 +24,7 @@ Status: first version, written during the design phase. No application code exis
 - **Web search.** The assistant looked things up for me when I asked for research (Render's free tier, how payment APIs shape errors).
 - **No agents, custom skills or MCP integrations** were used.
 
-**How AI was used so far:** reading the brief and seed file, checking the seed data, researching, and drafting the design docs. I did not use it to write application code yet.
+**How AI was used:** reading the brief and seed file, checking the seed data, researching, drafting the design docs, and then building the app phase by phase from those docs: the backend foundation, the business services, the API, the tests, Docker, CI, and the frontend. It also ran the checks listed in section 5. The plan it followed is `docs/IMPLEMENTATION.md`.
 
 ## 2. How I worked with AI
 
@@ -61,7 +61,7 @@ Status: first version, written during the design phase. No application code exis
 
 ## 5. How I reviewed the work
 
-There is no application code yet, so this section covers the design docs. I will extend it once code exists.
+This section covers how the design docs were checked. How the code was checked is not written up here yet.
 
 - **Against the brief.** I had the AI read both the `.docx` and the `README.md` brief, and I checked that the required items and the deliverables are all covered in the docs.
 - **Against the data.** I cross-checked the expected balances and statuses by running the seed through a script (see section 3), not just by reading the JSON.

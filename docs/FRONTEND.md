@@ -26,6 +26,7 @@ frontend/
     │   └── ui/              # Small Tailwind building blocks in the shadcn style (Button, Input, Dialog, ...)
     ├── schemas/             # Zod schemas, one file per form (payment.ts, login.ts)
     ├── lib/                 # small helpers (money and date formatting, status labels, payment method options)
+    ├── hooks/               # useResource (load data), useDebouncedValue (search), useDocumentTitle
     ├── types/               # Types matching the API responses
     └── main.tsx
 ```
@@ -153,7 +154,7 @@ This is the contract between the frontend and [BACKEND.md](BACKEND.md). Every fi
 - **Design tokens:** colors, radius and borders are CSS variables in `src/index.css`, using shadcn's token names (`--background`, `--foreground`, `--card`, `--muted`, `--muted-foreground`, `--border`, `--input`, `--primary`, `--destructive`, `--ring`, `--radius`). Tailwind reads them through its theme config. Changing the look means editing one place.
 - **Style:** neutral palette, thin borders, rounded corners, subtle shadows, a visible focus ring on every interactive element, and a clean type scale.
 - **Building blocks** in `src/components/ui/`: Button, Input, Label, Select, Dialog, Table, Badge, Card, Alert. Each is a small React component with a fixed set of Tailwind classes. No component library and no class-merging packages. **No table library either:** the tables are plain styled `<table>` elements, because the data is small and read-only (sorting, paging and column controls aren't needed).
-- **Dialog:** built on the native HTML `<dialog>` element opened with `showModal()`. The browser traps focus, closes on Escape, and returns focus to the trigger, which supports the accessibility requirement without extra code or packages.
+- **Dialog:** built on the native HTML `<dialog>` element opened with `showModal()`. The browser traps focus, closes on Escape, and returns focus to the trigger, which supports the accessibility requirement without extra code or packages. The page state is updated on the dialog's `cancel` event (fired the moment Escape is pressed), not only on `close`, because the browser delivers `close` late and the dialog could not be reopened right away.
 - **Select:** a native `<select>` styled with Tailwind, so it works well with the keyboard and on mobile.
 - **Icons:** none needed. Where an icon helps, use inline SVG.
 - The status `Badge` always contains the status text.
@@ -230,7 +231,7 @@ This is the contract between the frontend and [BACKEND.md](BACKEND.md). Every fi
 - Field errors are linked with `aria-describedby` and set `aria-invalid`. A region with `role="alert"` announces errors to screen readers.
 - Tables use real `<table>`, `<th scope>` and `<caption>` markup.
 - Tailwind color pairs are chosen for enough contrast.
-- Manual check before finishing: complete the payment form and the upload using only the keyboard, and listen to the errors with a screen reader.
+- Checked in a browser: the payment dialog and the upload work from the keyboard (focus moves in, Escape closes and returns focus), and every validation message sits beside its field. Still to do: listen to the errors with a screen reader.
 
 ## 7. Configuration and deployment
 
