@@ -91,6 +91,7 @@ All configuration comes from environment variables. `.env.example` is committed.
 | `CORS_ALLOWED_ORIGINS` | backend | Comma-separated frontend origins |
 | `REGISTRY_TODAY` | backend | Optional fixed date for tests and demos. The app refuses to start with it set in production. |
 | `DEMO_STAFF_PASSWORD` | backend, compose | Password for the seeded demo users `staff1` and `staff2` |
+| `SEED_FILE_PATH` | backend | Where the seed command reads the registry file (default `seed/registry.json`) |
 | `REGISTRY_TIME_ZONE` | backend | The office's IANA time zone (default `America/New_York`, assumed until confirmed). Decides when a fee becomes overdue. |
 | `POSTGRES_SSLMODE` | backend | `require` for a hosted database, unset locally |
 | `PORT` | backend | Set by the host. The server binds to it (default 8000). |

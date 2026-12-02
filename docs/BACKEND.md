@@ -30,9 +30,12 @@ backend/
 └── registry/                    # Single Django app
     ├── models.py                # Property, Unit, Fee, FeeBalance, Payment
     ├── services/                # Business logic (no HTTP here)
-    │   ├── balances.py          # paid total, balance, status, current_date()
+    │   ├── parsing.py           # turns untrusted input into clean values (amounts, dates, text)
+    │   ├── balances.py          # current_date(), balance, status, property totals, rebuild_balances
+    │   ├── properties.py        # loads one property with units, fees and payment history
     │   ├── payments.py          # validate and record a payment
     │   └── importing.py         # validate and import a registry file (seed and upload)
+    ├── authentication.py        # token authentication that also tags log lines with the user
     ├── exceptions.py            # ServiceValidationError + the one API error handler
     ├── checks.py                # startup safety checks (see 6.1)
     ├── logs.py                  # log_event() helper and the key=value formatter (see 6.2)
@@ -103,7 +106,7 @@ Overdue takes priority over partly paid and unpaid, matching the brief's definit
 - `outstanding_balance`: sum of `balance` over all fees of all units in the property, including fees not yet due.
 - `overdue_balance`: the part of that sum from fees whose status is overdue.
 
-Both are calculated in the database from the fee and balance tables only (the payments table is not touched). The "overdue" condition (`due_date` before `current_date()` and a balance above zero) is written once, as a shared queryset filter, and the status function in `balances.py` uses the same condition. A test checks that the SQL totals match the per-fee statuses for the seed data.
+Both are calculated in the database from the fee and balance tables only (the payments table is not touched). The "overdue" condition (`due_date` before `current_date()` and a balance above zero) is written once, as a shared query condition (`overdue_condition` in `balances.py`), and the status function in the same file follows the same rule. A test checks that the SQL totals match the per-fee statuses for the seed data.
 
 ### 4.3 Recording a payment (`services/payments.py`)
 
@@ -138,6 +141,8 @@ Steps:
 5. Each payment goes through the same rules as a manually entered payment (4.3), including no overpayment against the running balance and no future dates. The fee's balance row is locked and updated as each payment is added (4.3), so an import and a manual payment can't overpay the same fee together. Payments from a manual upload get the uploading user as `created_by`. Payments from the startup seed have no user.
 6. **Duplicate payments are skipped.** A payment already exists when the same fee has one with the same `amount`, `received_on`, `method` and `reference`. This makes re-uploading safe. Known trade-off: two genuinely identical payments in one file look like a duplicate, so the second is skipped.
 7. Amounts are parsed from strings straight into `Decimal`.
+
+**How problems are reported.** Format problems (wrong types, bad dates or amounts, an unknown payment method) are reported first, for the whole file at once. Once those are fixed, problems that depend on the data (an unknown fee, an overpayment, a fee that conflicts with an existing one) are reported, again all at once. In both cases nothing is saved.
 
 Result: counts (`properties_created`, `units_created`, `fees_created`, `payments_created`, `payments_skipped`). The command prints them. The endpoint returns them.
 
@@ -396,6 +401,7 @@ All settings come from environment variables (no secrets in code). The full tabl
 - `REGISTRY_TIME_ZONE`: the office's IANA time zone (default `America/New_York`, assumed until the office confirms its own)
 - `REGISTRY_TODAY`: optional fixed date for tests and demos. A separate override from the time zone, and not allowed in production.
 - `DEMO_STAFF_PASSWORD`: password for the seeded demo users (`staff1`, `staff2`)
+- `SEED_FILE_PATH`: where `seed_registry` reads the registry file (default `seed/registry.json` next to `backend/`)
 - `PORT`: set by the host. The server binds to it (default 8000).
 - `LOG_LEVEL`: default `INFO`. Logs go to stdout. Tokens, passwords and request bodies are never logged.
 
@@ -464,7 +470,7 @@ After these come the extra fields for that process. Lines written by libraries (
 Examples:
 
 ```
-time=2026-12-02T14:04:10Z level=WARNING process=auth event=login_failed request_id=req_41c0d7a2e9b3 user=- username=staff1 reason=wrong_password
+time=2026-12-02T14:04:10Z level=WARNING process=auth event=login_failed request_id=req_41c0d7a2e9b3 user=- username=staff1 reason=wrong_credentials
 time=2026-12-02T14:05:00Z level=WARNING process=payment event=rejected request_id=req_77aa10c4be52 user=staff2 fee_id=10 amount=300.00 reason=amount
 time=2026-12-02T14:07:30Z level=INFO process=import event=finished request_id=req_c95e2b08d1f4 user=staff1 source=upload payments_created=2 payments_skipped=15
 time=2026-12-02T14:07:30Z level=INFO process=request event=completed request_id=req_c95e2b08d1f4 user=staff1 method=POST path=/api/import/ status=200 duration_ms=84
