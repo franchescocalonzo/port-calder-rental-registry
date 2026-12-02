@@ -1,0 +1,48 @@
+# Render Blueprint for the backend (docs/DESIGN.md section 8 has the full deploy runbook).
+# Values marked "sync: false" are secrets or per-environment values: Render asks for them when the
+# Blueprint is created, and they are never stored in this file.
+# Field names were checked against https://render.com/docs/blueprint-spec: check them again if Render changes the format.
+services:
+  - type: web
+    name: port-calder-registry-api
+    runtime: docker
+    # The image is built from the repository root, because it also copies in the seed file.
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    plan: free
+    # Pick the same region as the database.
+    region: oregon
+    # Render calls this to know the app and its database are up.
+    healthCheckPath: /api/health/
+    envVars:
+      - key: DJANGO_DEBUG
+        value: "false"
+      # A long random value (50+ characters). The app refuses to start without one.
+      - key: DJANGO_SECRET_KEY
+        sync: false
+      # The service's own host name, for example port-calder-registry-api.onrender.com
+      - key: DJANGO_ALLOWED_HOSTS
+        sync: false
+      # The Vercel production URL of the frontend. Never "*".
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      # A private password for the demo users staff1 and staff2. The local default is refused.
+      - key: DEMO_STAFF_PASSWORD
+        sync: false
+      - key: REGISTRY_TIME_ZONE
+        value: America/New_York
+      - key: LOG_LEVEL
+        value: INFO
+      # The hosted PostgreSQL (not Render's free database, which expires after 30 days).
+      - key: POSTGRES_HOST
+        sync: false
+      - key: POSTGRES_PORT
+        value: "5432"
+      - key: POSTGRES_DB
+        sync: false
+      - key: POSTGRES_USER
+        sync: false
+      - key: POSTGRES_PASSWORD
+        sync: false
+      - key: POSTGRES_SSLMODE
+        value: require
