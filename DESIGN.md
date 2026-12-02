@@ -91,7 +91,7 @@ All configuration comes from environment variables. `.env.example` is committed.
 | `CORS_ALLOWED_ORIGINS` | backend | Comma-separated frontend origins |
 | `REGISTRY_TODAY` | backend | Optional fixed date for tests and demos. The app refuses to start with it set in production. |
 | `DEMO_STAFF_PASSWORD` | backend, compose | Password for the seeded demo users `staff1` and `staff2` |
-| `REGISTRY_TIME_ZONE` | backend | The office's IANA time zone (default `UTC`). Decides when a fee becomes overdue. |
+| `REGISTRY_TIME_ZONE` | backend | The office's IANA time zone (default `America/New_York`, assumed until confirmed). Decides when a fee becomes overdue. |
 | `POSTGRES_SSLMODE` | backend | `require` for a hosted database, unset locally |
 | `PORT` | backend | Set by the host. The server binds to it (default 8000). |
 | `LOG_LEVEL` | backend | Minimum log level (default `INFO`) |
@@ -154,7 +154,7 @@ CORS: local development allows `http://localhost:5173`. Production allows only t
 | Responsive | Mobile first. Tables become cards on phones. | Staff may use phones; the same data and text statuses on every screen size |
 | Client validation | Zod schemas, one file per form. Format rules only. The server stays the authority. | Rules are easy to find and change in one place, and the UI can't bypass the server |
 | API responses | One shape everywhere. Success returns the object (lists as `{ count, results }`). Every error is `{ error: { code, message, request_id, fields? } }`, built by one handler. | The frontend handles errors one way, and it stays compatible when pagination is added |
-| Dates and time zone | `DateField` for due and received dates, UTC timestamps for `created_at`, one `current_date()` in the office's time zone (`REGISTRY_TIME_ZONE`) | Overdue flips at the office's local midnight, never by server or browser accident |
+| Dates and time zone | `DateField` for due and received dates, UTC timestamps for `created_at`, one `current_date()` in the office's time zone (`REGISTRY_TIME_ZONE`, default `America/New_York`, easy to change) | Overdue flips at the office's local midnight, never by server or browser accident |
 | Balances | A `FeeBalance` table (one row per fee), updated by the payment service in the same transaction. Not a database trigger. `rebuild_balances` repairs any drift. | Screens never sum the ledger, so they stay fast, and the code stays easy to read and test. A trigger needs raw SQL and is harder to test. |
 | Query strategy | List totals in one SQL query over the fee and balance tables. Detail uses `select_related` and a prefetch for history. A query-count test guards it. | Constant number of queries however much data there is |
 | Startup safety | Checks run first and stop the deploy on unsafe settings. `DEBUG` defaults to off. | A bad configuration fails early with a clear message |

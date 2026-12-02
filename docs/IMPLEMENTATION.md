@@ -28,7 +28,7 @@ If something has to be cut, the order is in [DESIGN.md](../DESIGN.md) section 10
 
 Goal: a Django project that starts safely, logs in one format, and answers errors in one shape.
 
-- [ ] 1.1 Create `backend/` with Django, `config/` settings, and the `registry` app. Settings read everything from environment variables. `DJANGO_DEBUG` defaults to off. `USE_TZ = True`, time zone from `REGISTRY_TIME_ZONE`. JSON renderer only. No Django admin.
+- [ ] 1.1 Create `backend/` with Django, `config/` settings, and the `registry` app. Settings read everything from environment variables. `DJANGO_DEBUG` defaults to off. `USE_TZ = True`, time zone from `REGISTRY_TIME_ZONE` (default `America/New_York`, named only in settings). JSON renderer only. No Django admin.
 - [ ] 1.2 `requirements.txt` with pinned versions (section 4).
 - [ ] 1.3 Models and migrations: Property, Unit, Fee, FeeBalance, Payment, with the constraints in [BACKEND.md](BACKEND.md) section 3.
 - [ ] 1.4 `logs.py` (`log_event()` and the `key=value` formatter) and `middleware.py` (request id, `X-Request-ID` header, one `request` line per request).
@@ -209,7 +209,7 @@ Run from a clean checkout with `docker compose up`.
 
 ## 7. Open items to settle while building
 
-- The office's real time zone (the default is `UTC` until confirmed).
+- The office's real time zone (the default is `America/New_York` until confirmed).
 - The free managed Postgres to use, confirmed when we deploy.
 - Render Blueprint field names, checked against the reference when writing `render.yaml`.
 - Whether the payment method dropdown copy and labels need changes after trying it.

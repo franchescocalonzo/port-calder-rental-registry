@@ -169,7 +169,7 @@ Two different kinds of values, handled differently:
 Rules:
 
 - `USE_TZ = True`. Naive datetimes are never used.
-- `TIME_ZONE` is the Housing Office's own time zone, set from `REGISTRY_TIME_ZONE` (an IANA name such as `America/Toronto`). The default is `UTC`. **Confirm the office's real time zone before production**, because "overdue" flips at local midnight.
+- `TIME_ZONE` is the Housing Office's own time zone, set from `REGISTRY_TIME_ZONE` (an IANA name). The default is **`America/New_York`**, because the office is assumed to be US-based. It is one constant in `settings.py`, and changing it means changing one environment variable. **Business logic never names a time zone.** It only calls `current_date()`, which uses whatever the setting says. Clock changes (daylight saving) are handled by the time zone database, not by our code. **Confirm the office's real time zone before production**, because "overdue" flips at local midnight.
 - **"Today" comes from one function, `current_date()`** in `services/balances.py`. It returns `timezone.localdate()`. Nothing else may call `date.today()`, `datetime.now()` or `datetime.utcnow()`. Overdue, "not in the future", and any other date comparison all use it.
 - `REGISTRY_TODAY` (a fixed date) overrides `current_date()` for tests and demos. The app **refuses to start** if it is set while `DJANGO_DEBUG` is off (see 6.1), so a forgotten variable can't freeze statuses in production.
 - API format: dates are `YYYY-MM-DD`. Timestamps are ISO 8601 in UTC with a `Z`.
@@ -393,8 +393,8 @@ All settings come from environment variables (no secrets in code). The full tabl
 - `DJANGO_SECRET_KEY`, `DJANGO_DEBUG` (**defaults to false**, so forgetting it fails safe), `DJANGO_ALLOWED_HOSTS`
 - Database: `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_SSLMODE` (separate variables, no extra package; set `require` for a hosted database)
 - `CORS_ALLOWED_ORIGINS`: `http://localhost:5173` locally, only the Vercel origin in production, no wildcard. Cookies and credentials are not used. The `X-Request-ID` response header is exposed (`CORS_EXPOSE_HEADERS`) so browser code can read it.
-- `REGISTRY_TIME_ZONE`: the office's IANA time zone (default `UTC`)
-- `REGISTRY_TODAY`: optional fixed date for tests and demos. Not allowed in production.
+- `REGISTRY_TIME_ZONE`: the office's IANA time zone (default `America/New_York`, assumed until the office confirms its own)
+- `REGISTRY_TODAY`: optional fixed date for tests and demos. A separate override from the time zone, and not allowed in production.
 - `DEMO_STAFF_PASSWORD`: password for the seeded demo users (`staff1`, `staff2`)
 - `PORT`: set by the host. The server binds to it (default 8000).
 - `LOG_LEVEL`: default `INFO`. Logs go to stdout. Tokens, passwords and request bodies are never logged.
@@ -410,6 +410,8 @@ When `DJANGO_DEBUG` is off, `registry/checks.py` (registered as Django system ch
 - `CORS_ALLOWED_ORIGINS` is empty or contains `*`
 - `REGISTRY_TODAY` is set
 - `DEMO_STAFF_PASSWORD` is still the local default from `.env.example`
+
+Whatever `DJANGO_DEBUG` is, an invalid `REGISTRY_TIME_ZONE` (not a real IANA name) also stops startup, and the startup log line shows the zone in use.
 
 Production security settings are set so that `python manage.py check --deploy` reports no warnings: `SECURE_PROXY_SSL_HEADER` (the host terminates HTTPS), `SECURE_SSL_REDIRECT` with the health path exempt, HSTS, secure cookie flags, and `X_FRAME_OPTIONS`.
 
@@ -450,7 +452,7 @@ After these come the extra fields for that process.
 
 | `process` | `event` values | Extra fields |
 |---|---|---|
-| `startup` | `check_passed`, `check_failed`, `migrated`, `seeded`, `server_started` | `step`, `reason`, counts |
+| `startup` | `check_passed`, `check_failed`, `migrated`, `seeded`, `server_started` | `step`, `reason`, `time_zone`, counts |
 | `request` | `completed` (one line for every request) | `method`, `path`, `status`, `duration_ms` |
 | `auth` | `login_succeeded`, `login_failed`, `logout`, `throttled` | `username`, `reason` |
 | `payment` | `recorded`, `rejected` | `fee_id`, `amount`, `method`, `balance`, `reason` (the fields in error) |
@@ -504,7 +506,7 @@ Django test runner against PostgreSQL. No tests are added beyond what the exam a
 |---|---|
 | Balance math | Sum of split payments equals the fee exactly (30.04 + 70.07 + 149.89 = 250.00, status `paid`). Balance for partial and no payments. |
 | Status | `paid`, `partly_paid`, `unpaid`, `overdue`. Overdue beats partly paid. Not overdue on the due date, overdue the day after. Uses `REGISTRY_TODAY`. |
-| Dates and time | "Today" follows `REGISTRY_TIME_ZONE`, including just before and after local midnight. A payment dated tomorrow (office time) is rejected. |
+| Dates and time | "Today" follows `REGISTRY_TIME_ZONE`, including just before and after local midnight and across a daylight-saving change. Changing the setting to another zone changes the result with no code change. An invalid zone name stops startup. A payment dated tomorrow (office time) is rejected. |
 | Property totals | `outstanding_balance` and `overdue_balance` for the seed data (936.00, 780.00, 1036.00). |
 | Payment rules | Zero or negative amount, more than 2 decimals, overpayment, future date, bad method, missing fields, overlong reference. Valid payment with and without a reference. |
 | Response format | Every error case returns `{ "error": { "code", "message", "request_id" } }`, validation errors include `fields`, and every response has an `X-Request-ID` header. Covers `400`, `401`, `404`, `405`, `413`. Lists return `{ count, results }`. |
