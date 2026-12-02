@@ -12,7 +12,8 @@ This is the overview. For technical or specific detail, follow the links.
 | [materials/README.md](materials/README.md) | The exam brief as received: required items, optional items, deliverables, logistics (the `.docx` copy is in the same folder) |
 | [docs/BACKEND.md](docs/BACKEND.md) | Data model, business logic, import, API endpoints, backend tests |
 | [docs/FRONTEND.md](docs/FRONTEND.md) | Routes, screens, behavior, accessibility, Vercel setup |
-| [docs/coding-style.md](docs/coding-style.md) | Code style and comment rules used for all code in this repo (also given to the AI tool as an instruction file) |
+| [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) | The build plan from start to finish: phases, steps, checks, commits, time budget |
+| [docs/CODING_STYLE.md](docs/CODING_STYLE.md) | Code style and comment rules used for all code in this repo (also given to the AI tool as an instruction file) |
 
 ## 2. Summary
 
@@ -66,8 +67,8 @@ port-calder-rental-registry/
 ├── backend/                 # Django project (see docs/BACKEND.md)
 ├── frontend/                # Vite React app (see docs/FRONTEND.md)
 ├── seed/registry.json       # Provided seed data (unchanged)
-├── materials/               # The exam brief as received (docx and original README), unchanged
-├── docs/                    # BUSINESS, BACKEND, FRONTEND, coding-style
+├── materials/               # The exam brief as received (project-brief.docx and the original README), unchanged
+├── docs/                    # BUSINESS, BACKEND, FRONTEND, CODING_STYLE, IMPLEMENTATION
 ├── docker-compose.yml
 ├── render.yaml              # Render Blueprint for the backend
 ├── .env.example
