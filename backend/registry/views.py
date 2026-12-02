@@ -26,10 +26,12 @@ from registry.serializers import (
     PropertyListSerializer,
     serialize_recorded_payment,
 )
-from registry.services.balances import current_date, list_properties_with_totals
+from registry.models import Property
+from registry.services.balances import annotate_property_totals, current_date, list_properties_with_totals
 from registry.services.importing import MAX_UPLOAD_BYTES, import_registry, parse_registry_json
 from registry.services.payments import record_payment
 from registry.services.properties import get_property_detail
+from registry.services.registration import add_unit, register_property
 
 MAX_SEARCH_LENGTH = 100
 # A little room for the multipart envelope around a file of MAX_UPLOAD_BYTES.
@@ -134,7 +136,7 @@ class MeView(APIView):
 
 
 class PropertyListView(APIView):
-    """The properties list with unit counts and balances. Supports ?search= on the address."""
+    """The properties list with unit counts and balances (?search= filters the address), and adding a property."""
 
     def get(self, request):
         """Returns {count, results}."""
@@ -142,6 +144,21 @@ class PropertyListView(APIView):
         properties = list_properties_with_totals(current_date(), search)
         results = PropertyListSerializer(properties, many=True).data
         return Response({"count": len(results), "results": results})
+
+    def post(self, request):
+        """Adds a property with its units and their fees. Returns 201 with the new list row."""
+        new_property = register_property(require_json_object(request.data))
+        row = annotate_property_totals(Property.objects.filter(pk=new_property.pk), current_date()).get()
+        return Response(PropertyListSerializer(row).data, status=201)
+
+
+class PropertyUnitsView(APIView):
+    """Adds a unit to an existing property."""
+
+    def post(self, request, property_id):
+        """Returns 201 with the new unit and how many fees it was given."""
+        unit, fees_created = add_unit(property_id, require_json_object(request.data))
+        return Response({"id": unit.id, "label": unit.label, "fees_created": fees_created}, status=201)
 
 
 class PropertyDetailView(APIView):

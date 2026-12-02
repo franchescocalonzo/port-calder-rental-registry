@@ -70,6 +70,44 @@ def describe_fee_totals(fee_amount, amount_paid, due_date, today):
     )
 
 
+UnitSummary = namedtuple("UnitSummary", "outstanding_balance status")
+
+
+def combine_status(outstanding_balance, amount_paid, has_overdue):
+    """One of the four statuses for a group of fees (a unit or a property), from its totals.
+
+    Overdue wins. Then paid when nothing is owed, partly paid when something has been paid and
+    something is still owed, and unpaid when nothing has been paid yet.
+    """
+    if has_overdue:
+        return FeeStatus.OVERDUE
+    if outstanding_balance <= 0:
+        return FeeStatus.PAID
+    if amount_paid > 0:
+        return FeeStatus.PARTLY_PAID
+    return FeeStatus.UNPAID
+
+
+def summarize_unit(fee_totals):
+    """Sums up a unit from the totals of its fees: what is owed in all, and one of the four statuses.
+
+    A unit with no fees has no status (None).
+    """
+    if not fee_totals:
+        return UnitSummary(ZERO, None)
+    outstanding_balance = sum((totals.balance for totals in fee_totals), ZERO)
+    amount_paid = sum((totals.amount_paid for totals in fee_totals), ZERO)
+    has_overdue = any(totals.status == FeeStatus.OVERDUE for totals in fee_totals)
+    return UnitSummary(outstanding_balance, combine_status(outstanding_balance, amount_paid, has_overdue))
+
+
+def property_status(outstanding_balance, overdue_balance, amount_paid_total, fee_count):
+    """One of the four statuses for a whole property, from its totals. None when it has no fees."""
+    if fee_count == 0:
+        return None
+    return combine_status(outstanding_balance, amount_paid_total, overdue_balance > 0)
+
+
 def overdue_condition(path_to_fee, today):
     """The one definition of an overdue fee, as a query condition.
 
@@ -94,6 +132,8 @@ def annotate_property_totals(properties, today):
     )
     return properties.annotate(
         unit_count=Count("units", distinct=True),
+        fee_count=Count("units__fees", distinct=True),
+        amount_paid_total=Coalesce(Sum("units__fees__balance__amount_paid"), Value(ZERO), output_field=MONEY_FIELD),
         outstanding_balance=Coalesce(Sum(fee_balance), Value(ZERO), output_field=MONEY_FIELD),
         overdue_balance=Coalesce(
             Sum(fee_balance, filter=overdue_condition("units__fees__", today)),

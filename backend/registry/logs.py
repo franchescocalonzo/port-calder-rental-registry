@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 
 # Which part of the app wrote the line. A fixed list keeps the logs easy to search.
 PROCESSES = frozenset(
-    {"startup", "request", "auth", "payment", "import", "balance", "health", "error"}
+    {"startup", "request", "auth", "payment", "import", "registry", "balance", "health", "error"}
 )
 # Lines written by libraries (Django, gunicorn) get this process name.
 LIBRARY_PROCESS = "system"

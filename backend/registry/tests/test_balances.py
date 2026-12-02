@@ -15,6 +15,8 @@ from registry.services.balances import (
     describe_fee_totals,
     list_properties_with_totals,
     overdue_condition,
+    property_status,
+    summarize_unit,
 )
 from registry.services.payments import record_payment
 from registry.tests.helpers import (
@@ -104,6 +106,49 @@ class BalanceMathTests(TestCase):
         """A fee with no payments has paid nothing."""
         fee = make_fee("250.00")
         self.assertEqual(fee.balance.amount_paid, Decimal("0.00"))
+
+
+class UnitSummaryTests(SimpleTestCase):
+    """One of the four statuses for a unit, summed up from its fees."""
+
+    def totals(self, *amounts_paid):
+        """Totals of 250.00 fees (due 2026-07-01) with the given amounts paid, as of 2026-11-20."""
+        return [describe_fee_totals(FEE_AMOUNT, Decimal(paid), DUE_DATE, date(2026, 11, 20)) for paid in amounts_paid]
+
+    def test_a_unit_without_fees(self):
+        """No fees: no status at all, nothing owed."""
+        self.assertEqual(summarize_unit([]), (Decimal("0.00"), None))
+
+    def test_everything_paid(self):
+        """All fees paid: paid."""
+        self.assertEqual(summarize_unit(self.totals("250.00", "250.00")), (Decimal("0.00"), FeeStatus.PAID))
+
+    def test_overdue_wins(self):
+        """An overdue fee makes the unit overdue, and the balances are added up."""
+        self.assertEqual(summarize_unit(self.totals("250.00", "100.00")), (Decimal("150.00"), FeeStatus.OVERDUE))
+
+    def test_something_paid_and_something_owed_is_partly_paid(self):
+        """One fee paid and a later fee not paid yet (and not due): the unit is partly paid."""
+        paid = describe_fee_totals(Decimal("250.00"), Decimal("250.00"), DUE_DATE, date(2026, 11, 20))
+        not_due = describe_fee_totals(Decimal("262.00"), Decimal("0.00"), date(2027, 7, 1), date(2026, 11, 20))
+        self.assertEqual(summarize_unit([paid, not_due]), (Decimal("262.00"), FeeStatus.PARTLY_PAID))
+
+    def test_nothing_paid_and_not_due_is_unpaid(self):
+        """Nothing paid on any fee, and none overdue: the unit is unpaid."""
+        not_due = describe_fee_totals(Decimal("262.00"), Decimal("0.00"), date(2027, 7, 1), date(2026, 11, 20))
+        self.assertEqual(summarize_unit([not_due]), (Decimal("262.00"), FeeStatus.UNPAID))
+
+
+class PropertyStatusTests(SimpleTestCase):
+    """One of the four statuses for a whole property, from its totals."""
+
+    def test_the_four_statuses_and_no_fees(self):
+        """Overdue wins, then paid, then partly paid (something paid) or unpaid (nothing paid). No fees: no status."""
+        self.assertEqual(property_status(Decimal("936.00"), Decimal("250.00"), Decimal("500.00"), 8), FeeStatus.OVERDUE)
+        self.assertEqual(property_status(Decimal("0.00"), Decimal("0.00"), Decimal("512.00"), 2), FeeStatus.PAID)
+        self.assertEqual(property_status(Decimal("262.00"), Decimal("0.00"), Decimal("250.00"), 2), FeeStatus.PARTLY_PAID)
+        self.assertEqual(property_status(Decimal("524.00"), Decimal("0.00"), Decimal("0.00"), 2), FeeStatus.UNPAID)
+        self.assertIsNone(property_status(Decimal("0.00"), Decimal("0.00"), Decimal("0.00"), 0))
 
 
 class OfficeTimeZoneTests(SimpleTestCase):

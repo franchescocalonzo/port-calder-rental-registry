@@ -7,7 +7,7 @@ import datetime
 from rest_framework import serializers
 
 from registry.models import Fee, Payment, Property, Unit
-from registry.services.balances import describe_fee_totals
+from registry.services.balances import describe_fee_totals, property_status, summarize_unit
 
 MONEY_FIELD_OPTIONS = {"max_digits": 12, "decimal_places": 2, "read_only": True}
 
@@ -28,10 +28,21 @@ class PropertyListSerializer(serializers.ModelSerializer):
     unit_count = serializers.IntegerField(read_only=True)
     outstanding_balance = serializers.DecimalField(**MONEY_FIELD_OPTIONS)
     overdue_balance = serializers.DecimalField(**MONEY_FIELD_OPTIONS)
+    status = serializers.SerializerMethodField()
 
     class Meta:
         model = Property
-        fields = ["id", "code", "address", "unit_count", "outstanding_balance", "overdue_balance"]
+        fields = ["id", "code", "address", "unit_count", "outstanding_balance", "overdue_balance", "status"]
+
+    def get_status(self, registry_property):
+        """paid, partly_paid, unpaid or overdue from the property's totals, or null when it has no fees."""
+        status = property_status(
+            registry_property.outstanding_balance,
+            registry_property.overdue_balance,
+            registry_property.amount_paid_total,
+            registry_property.fee_count,
+        )
+        return status.value if status else None
 
 
 class PaymentSerializer(serializers.ModelSerializer):
@@ -67,24 +78,56 @@ class FeeSerializer(serializers.ModelSerializer):
 
 
 class UnitSerializer(serializers.ModelSerializer):
-    """A unit with its fees."""
+    """A unit with its fees, what is owed on it in all, and one status word for the unit."""
 
+    outstanding_balance = serializers.SerializerMethodField()
+    status = serializers.SerializerMethodField()
     fees = FeeSerializer(many=True, read_only=True)
 
     class Meta:
         model = Unit
-        fields = ["id", "label", "fees"]
+        fields = ["id", "label", "outstanding_balance", "status", "fees"]
+
+    def summarize(self, unit):
+        """Sums up the unit from its already-loaded fees."""
+        today = self.context["today"]
+        return summarize_unit([build_fee_totals(fee, today) for fee in unit.fees.all()])
+
+    def get_outstanding_balance(self, unit):
+        """What is still owed on all the unit's fees."""
+        return format_money(self.summarize(unit).outstanding_balance)
+
+    def get_status(self, unit):
+        """paid, partly_paid, unpaid or overdue, or null when the unit has no fees."""
+        status = self.summarize(unit).status
+        return status.value if status else None
 
 
 class PropertyDetailSerializer(serializers.ModelSerializer):
     """The property screen: totals, units, fees and payment history."""
 
     outstanding_balance = serializers.DecimalField(**MONEY_FIELD_OPTIONS)
+    status = serializers.SerializerMethodField()
+    as_of = serializers.SerializerMethodField()
     units = UnitSerializer(many=True, read_only=True)
 
     class Meta:
         model = Property
-        fields = ["id", "code", "address", "outstanding_balance", "units"]
+        fields = ["id", "code", "address", "outstanding_balance", "status", "as_of", "units"]
+
+    def get_status(self, registry_property):
+        """paid, partly_paid, unpaid or overdue from the property's totals, or null when it has no fees."""
+        status = property_status(
+            registry_property.outstanding_balance,
+            registry_property.overdue_balance,
+            registry_property.amount_paid_total,
+            registry_property.fee_count,
+        )
+        return status.value if status else None
+
+    def get_as_of(self, registry_property):
+        """Today's date in the office time zone, so screens use the office's date, not the browser's."""
+        return self.context["today"].isoformat()
 
 
 def serialize_recorded_payment(recorded_payment):

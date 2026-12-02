@@ -24,6 +24,8 @@ from registry.tests.helpers import (
 PROTECTED_ENDPOINTS = [
     ("get", "/api/properties/"),
     ("get", "/api/properties/1/"),
+    ("post", "/api/properties/"),
+    ("post", "/api/properties/1/units/"),
     ("post", "/api/fees/1/payments/"),
     ("post", "/api/import/"),
     ("get", "/api/auth/me/"),
@@ -169,7 +171,8 @@ class PropertyEndpointTests(ApiTestCase):
         """The property screen has every field the frontend needs."""
         property_id = Property.objects.get(code="P1").id
         body = self.client1.get(f"/api/properties/{property_id}/").json()
-        self.assertEqual(set(body), {"id", "code", "address", "outstanding_balance", "units"})
+        self.assertEqual(set(body), {"id", "code", "address", "outstanding_balance", "status", "as_of", "units"})
+        self.assertEqual(body["as_of"], SEED_TODAY)
         self.assertEqual([u["label"] for u in body["units"]], ["1A", "1B", "2A", "2B"])
         fee = next(u for u in body["units"] if u["label"] == "1B")["fees"][0]
         self.assertEqual(
@@ -179,6 +182,27 @@ class PropertyEndpointTests(ApiTestCase):
         self.assertEqual([p["amount"] for p in fee["payments"]], ["149.89", "70.07", "30.04"])
         self.assertEqual(set(fee["payments"][0]), {"id", "amount", "received_on", "method", "reference", "created_at", "created_by"})
         self.assertIsNone(fee["payments"][0]["created_by"])
+
+    def test_each_property_has_one_status_word_that_follows_what_is_owed(self):
+        """Overdue when anything is overdue, then partly paid, unpaid or paid, from what has been paid and what is owed."""
+        listed = {row["code"]: row["status"] for row in self.client1.get("/api/properties/").json()["results"]}
+        self.assertEqual(listed, {"P1": "overdue", "P2": "overdue", "P3": "overdue"})
+        detail = self.client1.get(f"/api/properties/{Property.objects.get(code='P1').id}/").json()
+        self.assertEqual(detail["status"], "overdue")
+        # Paying the one overdue fee (P1 / 2A / 2026) leaves only fees that are not due yet.
+        fee = Fee.objects.get(unit__property__code="P1", unit__label="2A", year=2026)
+        self.client1.post(self.payment_url(fee), {**VALID_PAYMENT, "amount": "250.00"}, format="json")
+        detail = self.client1.get(f"/api/properties/{Property.objects.get(code='P1').id}/").json()
+        self.assertEqual(detail["status"], "partly_paid")
+
+    def test_each_unit_has_a_total_and_one_status_word(self):
+        """P1: 1A paid, 1B partly paid (2026 paid, 2027 not due yet), 2A overdue, 2B partly paid."""
+        body = self.client1.get(f"/api/properties/{Property.objects.get(code='P1').id}/").json()
+        summary = {u["label"]: (u["status"], u["outstanding_balance"]) for u in body["units"]}
+        self.assertEqual(summary, {
+            "1A": ("paid", "0.00"), "1B": ("partly_paid", "262.00"),
+            "2A": ("overdue", "512.00"), "2B": ("partly_paid", "162.00"),
+        })
 
     def test_detail_statuses_for_the_seed(self):
         """Overdue, partly paid and unpaid show up where the seed says they should."""
