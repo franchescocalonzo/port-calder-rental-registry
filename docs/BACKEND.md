@@ -34,6 +34,7 @@ backend/
     │   ├── parsing.py           # turns untrusted input into clean values (amounts, dates, text)
     │   ├── balances.py          # current_date(), balance, status, property totals, rebuild_balances
     │   ├── properties.py        # loads one property with units, fees and payment history
+    │   ├── registration.py      # adds a property or a unit, with the annual fees still ahead
     │   ├── payments.py          # validate and record a payment
     │   └── importing.py         # validate and import a registry file (seed and upload)
     ├── authentication.py        # token authentication that also tags log lines with the user
@@ -161,8 +162,8 @@ Upload safety: the size cap (1 MB) is checked explicitly before parsing, content
   - `POST /api/auth/logout/` deletes the caller's token. `204`.
   - `GET /api/auth/me/` returns `{ "id", "username" }`.
 - **Login rate limit:** DRF's built-in scoped throttle, 10 requests per minute per client, returning `429`. The throttle cache lives in each server process, so with several workers the limit is approximate. That is enough for a demo, and the production plan covers a shared cache.
-- **Demo users:** `python manage.py seed_demo_users` creates `staff1` and `staff2` if they don't exist (idempotent). The password comes from `DEMO_STAFF_PASSWORD`. If the variable isn't set, the command creates nothing. Locally `.env.example` has a documented default. A deployed instance uses its own password, shared privately with the reviewers.
-- **Showing it works for other users:** sign in as `staff1`, record a payment, sign out, sign in as `staff2` and record another. The payment history shows who entered each one.
+- **Demo users:** `python manage.py seed_demo_users` creates `user1` and `user2` if they don't exist (idempotent). The password comes from `DEMO_STAFF_PASSWORD`. If the variable isn't set, the command creates nothing. Locally `.env.example` has a documented default. A deployed instance uses its own password, shared privately with the reviewers.
+- **Showing it works for other users:** sign in as `user1`, record a payment, sign out, sign in as `user2` and record another. The payment history shows who entered each one.
 - **Known trade-offs:** DRF tokens don't expire, and the frontend keeps the token in `localStorage`, which is exposed if the site has an XSS bug. Production would use short-lived tokens or httpOnly cookies ([DESIGN.md](../DESIGN.md)).
 
 ### 4.6 Dates and time (the safe way)
@@ -207,6 +208,22 @@ Rules:
 - **Detail:** properties, units, and fees with `select_related("balance")`, plus one prefetch of payments for the history (newest first, with `select_related("created_by")` so usernames arrive in the same query). A fixed handful of queries.
 - **Rule:** serializers never run queries of their own.
 - **Proof:** a test asserts the exact query count for list and detail, and that it stays the same after more properties are added.
+
+### 4.8 Adding a property or a unit (`services/registration.py`)
+
+Staff add properties and units from the UI. They only enter an address and unit labels. The server does the rest.
+
+**New property** (`POST /api/properties/`)
+
+1. Check the input: the address is required (at most 200 characters) and not already used (compared ignoring case). `units` must be a list with at least one label. Each label is required, at most 20 characters, and not repeated in the list (compared ignoring case). Every problem is reported at once, keyed `address`, `units`, or `units[1]` for a label.
+2. Work out the **fee schedule** (below): the fees still ahead.
+3. In one transaction, create the property with the next free code in the sequence `P1`, `P2`, `P3`... (the form doesn't ask for a code), then each unit, then each unit's fees and balance rows. If another request took the same code at that moment, retry with a fresh code (up to 3 times). If anything fails nothing is saved.
+
+**New unit** (`POST /api/properties/{id}/units/`): the label is required, at most 20 characters, and not already in that property (compared ignoring case). The unit and its fees are created in one transaction. The same label in a different property is fine.
+
+**The fee schedule.** A new unit is charged the annual fees that are **still ahead**. For each fee year the registry charges, the **usual** fee is the amount and due date shared by the most fees of that year (one odd fee doesn't change it). A unit gets that fee only if its due date is today or later, in the office time zone. **Fees already due before the unit was added are not charged**, so a new property never starts with an overdue balance it could not have paid. For example, on 2 Dec 2026 a new unit gets the 2027 fee (250.00 and 262.00 are the usual 2026 and 2027 amounts) but not the 2026 fee that fell due on 1 July 2026. A fee due today is still ahead (it is overdue only from the day after). Each new fee starts with a balance row at zero paid. When no year is still ahead, or the registry has no fees at all, the unit starts with no fees.
+
+**Logging.** `registry` process, events `property_added` and `unit_added`, with the ids and how many units and fees were created.
 
 ## 5. API
 
@@ -268,7 +285,8 @@ Optional query: `?search=oak` filters by address (case-insensitive, contains).
       "address": "120 Oak Street",
       "unit_count": 4,
       "outstanding_balance": "936.00",
-      "overdue_balance": "250.00"
+      "overdue_balance": "250.00",
+      "status": "overdue"
     }
   ]
 }
@@ -282,10 +300,14 @@ Optional query: `?search=oak` filters by address (case-insensitive, contains).
   "code": "P1",
   "address": "120 Oak Street",
   "outstanding_balance": "936.00",
+  "status": "overdue",
+  "as_of": "2026-11-20",
   "units": [
     {
       "id": 1,
       "label": "1A",
+      "outstanding_balance": "0.00",
+      "status": "paid",
       "fees": [
         {
           "id": 10,
@@ -313,7 +335,11 @@ Optional query: `?search=oak` filters by address (case-insensitive, contains).
 }
 ```
 
-`status` is one of `paid`, `partly_paid`, `unpaid`, `overdue`.
+`status` of a fee is one of `paid`, `partly_paid`, `unpaid`, `overdue`.
+
+Units and properties use the **same four status words as fees**: `paid`, `partly_paid`, `unpaid`, `overdue`. A property's `status` is worked out from its totals: `overdue` when anything is overdue, otherwise `paid` when nothing is owed, otherwise `partly_paid` when something has been paid and something is still owed, otherwise `unpaid`. It is `null` when the property has no fees. The list and the property screen use the same rule, and the status changes as soon as a payment is saved or the calendar passes a due date.
+
+`as_of` is today's date in the office time zone (4.6). The frontend uses it to prefill and limit the date of a payment, instead of the browser's date. Each unit has `outstanding_balance` (what is owed on all its fees) and a `status` worked out the same way from its fees: `overdue` when any fee is overdue, `paid` when nothing is owed, `partly_paid` when something has been paid and something is still owed (for example one year paid and the next not yet), and `unpaid` when nothing has been paid. A unit with no fees has `status: null`, and the screen shows no pill for it. The server works these out, so the frontend never adds up money.
 
 Each fee includes its `payments` (the payment history), newest `received_on` first. `created_by` is the username of whoever entered it, or `null` for payments loaded by the startup seed. The history comes with the detail response, so the UI needs no request per fee.
 
@@ -335,7 +361,7 @@ Request:
   "method": "check",
   "reference": "1050",
   "created_at": "2026-12-02T14:05:00Z",
-  "created_by": "staff1",
+  "created_by": "user1",
   "fee": { "id": 10, "amount_paid": "88.00", "balance": "174.00", "status": "partly_paid" }
 }
 ```
@@ -394,6 +420,29 @@ Public, not rate limited, and exempt from the HTTPS redirect (so the hosting pla
 
 No separate endpoint. History is part of the property detail response (5.2).
 
+### 5.8 `POST /api/properties/`
+
+Adds a property with its units (4.8).
+
+```json
+{ "address": "9 New Road", "units": ["1A", "1B"] }
+```
+
+- `201`: the new row of the properties list (`id`, `code`, `address`, `unit_count`, `outstanding_balance`, `overdue_balance`).
+- `400`: the standard error. `fields` is keyed `address`, `units` or `units[1]`, for example `{ "address": ["A property with this address already exists."] }`.
+
+### 5.9 `POST /api/properties/{id}/units/`
+
+Adds one unit, with its fees, to a property (4.8).
+
+```json
+{ "label": "3A" }
+```
+
+- `201`: `{ "id": 21, "label": "3A", "fees_created": 1 }`.
+- `400`: the standard error with `fields.label`, for example `{ "label": ["Unit 3A already exists in this property."] }`.
+- `404`: the property doesn't exist.
+
 ## 6. Configuration and startup
 
 All settings come from environment variables (no secrets in code). The full table is in [DESIGN.md](../DESIGN.md). Backend-specific points:
@@ -403,7 +452,7 @@ All settings come from environment variables (no secrets in code). The full tabl
 - `CORS_ALLOWED_ORIGINS`: `http://localhost:5173` locally, only the Vercel origin in production, no wildcard. Cookies and credentials are not used. The `X-Request-ID` response header is exposed (`CORS_EXPOSE_HEADERS`) so browser code can read it.
 - `REGISTRY_TIME_ZONE`: the office's IANA time zone (default `America/New_York`, assumed until the office confirms its own)
 - `REGISTRY_TODAY`: optional fixed date for tests and demos. A separate override from the time zone, and not allowed in production.
-- `DEMO_STAFF_PASSWORD`: password for the seeded demo users (`staff1`, `staff2`)
+- `DEMO_STAFF_PASSWORD`: password for the seeded demo users (`user1`, `user2`)
 - `SEED_FILE_PATH`: where `seed_registry` reads the registry file (default `seed/registry.json` next to `backend/`)
 - `PORT`: set by the host. The server binds to it (default 8000).
 - `LOG_LEVEL`: default `INFO`. Logs go to stdout. Tokens, passwords and request bodies are never logged.
@@ -441,7 +490,7 @@ One simple format everywhere, readable by a person and easy to grep or parse. It
 **Format.** One line per event, `key=value` pairs, lowercase snake_case keys, values with spaces in double quotes:
 
 ```
-time=2026-12-02T14:05:00Z level=INFO process=payment event=recorded request_id=req_8f3a2c1d9b7e user=staff1 fee_id=10 amount=50.00 balance=212.00
+time=2026-12-02T14:05:00Z level=INFO process=payment event=recorded request_id=req_8f3a2c1d9b7e user=user1 fee_id=10 amount=50.00 balance=212.00
 ```
 
 **Base fields, on every line, in this order**
@@ -466,6 +515,7 @@ After these come the extra fields for that process. Lines written by libraries (
 | `auth` | `login_succeeded`, `login_failed`, `logout`, `throttled` | `username`, `reason` |
 | `payment` | `recorded`, `rejected` | `fee_id`, `amount`, `method`, `balance`, `reason` (the fields in error) |
 | `import` | `started`, `finished`, `failed` | `source` (`seed` or `upload`), counts, `problems` |
+| `registry` | `property_added`, `unit_added` | `property_id`, `unit_id`, `code`, `units`, `fees` |
 | `balance` | `rebuilt`, `drift_found` | `fees_checked`, `drift_count` |
 | `health` | `failed` (a success is not logged, to avoid noise) | `reason` |
 | `error` | `unhandled` | `exception` (class name), `path` |
@@ -473,10 +523,10 @@ After these come the extra fields for that process. Lines written by libraries (
 Examples:
 
 ```
-time=2026-12-02T14:04:10Z level=WARNING process=auth event=login_failed request_id=req_41c0d7a2e9b3 user=- username=staff1 reason=wrong_credentials
-time=2026-12-02T14:05:00Z level=WARNING process=payment event=rejected request_id=req_77aa10c4be52 user=staff2 fee_id=10 amount=300.00 reason=amount
-time=2026-12-02T14:07:30Z level=INFO process=import event=finished request_id=req_c95e2b08d1f4 user=staff1 source=upload payments_created=2 payments_skipped=15
-time=2026-12-02T14:07:30Z level=INFO process=request event=completed request_id=req_c95e2b08d1f4 user=staff1 method=POST path=/api/import/ status=200 duration_ms=84
+time=2026-12-02T14:04:10Z level=WARNING process=auth event=login_failed request_id=req_41c0d7a2e9b3 user=- username=user1 reason=wrong_credentials
+time=2026-12-02T14:05:00Z level=WARNING process=payment event=rejected request_id=req_77aa10c4be52 user=user2 fee_id=10 amount=300.00 reason=amount
+time=2026-12-02T14:07:30Z level=INFO process=import event=finished request_id=req_c95e2b08d1f4 user=user1 source=upload payments_created=2 payments_skipped=15
+time=2026-12-02T14:07:30Z level=INFO process=request event=completed request_id=req_c95e2b08d1f4 user=user1 method=POST path=/api/import/ status=200 duration_ms=84
 ```
 
 **How it works**
@@ -526,4 +576,5 @@ Django test runner against PostgreSQL. No tests are added beyond what the exam a
 | Startup checks | Each unsafe production setting in 6.1 makes `manage.py check` fail. |
 | Logging | A payment, a failed login and an import each write one line in the 6.2 format with the same `request_id` as the response header. Passwords and tokens never appear in the log output. |
 | Search | `?search=` matches addresses case-insensitively. |
+| Add property and unit | A new property gets the next code, its units and only the usual fees still ahead (on the pinned date that is 2027 at 262.00, due 1 July 2027; the 2026 fee is not charged), with zero paid and nothing overdue. Bad input gets a message per field and saves nothing. A used address (any case), a repeated or too long label, and an empty units list are refused. A new unit is refused when its label exists in that property (any case). The usual fee ignores one odd fee. A fee due today is charged and one due yesterday is not. An empty registry gives no fees. Unit totals and statuses and `as_of` appear in the detail. |
 | Import | Seed loads to the expected counts. Second run creates nothing new. A bad row saves nothing (atomic). Conflicting fee amount is rejected. |

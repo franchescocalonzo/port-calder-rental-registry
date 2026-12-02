@@ -20,7 +20,7 @@ This starts the database, applies the migrations, loads the seed data, creates t
 | The API | http://localhost:8000/api/ |
 | Health check | http://localhost:8000/api/health/ |
 
-**Sign in with** `staff1` or `staff2`, password `local-demo-password`. Two users exist so you can see the history show who entered each payment.
+**Sign in with** `user1` or `user2`, password `1234`. Two users exist so you can see the history show who entered each payment.
 
 To start from scratch (new database, seed loaded again): `docker compose down -v`, then `docker compose up`.
 
@@ -32,7 +32,7 @@ All settings have working defaults. To change any, copy `.env.example` to `.env`
 docker compose run --rm --entrypoint "python manage.py" backend test registry
 ```
 
-This runs 96 backend tests against PostgreSQL. GitHub Actions runs the same tests, a production-settings check, the frontend type check and build, and the backend image build on every push.
+This runs 114 backend tests against PostgreSQL. GitHub Actions runs the same tests, a production-settings check, the frontend type check and build, and the backend image build on every push.
 
 ## What is done
 
@@ -43,12 +43,14 @@ Everything in the brief's required list, plus these optional items:
 - Staff sign-in (token based) with demo users
 - Record who entered each payment (the user id and the time)
 - A page to upload a registry file in the same format as the seed
+- Add a property and its units from the UI, and add a unit to a property. New units get the annual fees still ahead (the usual amount and due date of each fee year, only for years not yet due), so a new property never starts with an overdue balance.
+
+The screens follow the design mockups (light theme): property rows, one panel per unit that expands to its year coverage, annual fee breakdown and payment history (one open at a time), and modals for recording a payment, adding a property and adding a unit.
 
 Also done: a page-not-found screen, a layout that works from phone to desktop, and accessibility basics (labelled fields, keyboard use, status always in words, form errors announced to screen readers).
 
 ## What was cut
 
-- Add a property and its units from the UI
 - Generate next year's fees
 - A frontend test of the payment form
 - Roles and permissions, pagination, editing or reversing a payment (see the production plan in `DESIGN.md`)

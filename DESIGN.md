@@ -25,6 +25,7 @@ Port Calder's Rental Housing Office charges every rental unit an annual registra
 4. Load registry data from a JSON file in the seed format, at startup or by manual upload, all-or-nothing.
 5. Sign in as a staff user. Every payment records who entered it.
 6. Search properties by address, filter units by status, and see each fee's payment history.
+7. Add a property and its units from the UI. New units get the annual fees still ahead, not the ones already due.
 
 Details: [docs/BUSINESS.md](docs/BUSINESS.md).
 
@@ -90,7 +91,7 @@ All configuration comes from environment variables. `.env.example` is committed.
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT` | backend, compose | Database credentials |
 | `CORS_ALLOWED_ORIGINS` | backend | Comma-separated frontend origins |
 | `REGISTRY_TODAY` | backend | Optional fixed date for tests and demos. The app refuses to start with it set in production. |
-| `DEMO_STAFF_PASSWORD` | backend, compose | Password for the seeded demo users `staff1` and `staff2` |
+| `DEMO_STAFF_PASSWORD` | backend, compose | Password for the seeded demo users `user1` and `user2` |
 | `SEED_FILE_PATH` | backend | Where the seed command reads the registry file (default `seed/registry.json`) |
 | `REGISTRY_TIME_ZONE` | backend | The office's IANA time zone (default `America/New_York`, assumed until confirmed). Decides when a fee becomes overdue. |
 | `POSTGRES_SSLMODE` | backend | `require` for a hosted database, unset locally |
@@ -145,14 +146,14 @@ CORS: local development allows `http://localhost:5173`. Production allows only t
 | Prepayment of a future-year fee | Allowed (the seed has examples) | The seed data requires it |
 | Editing or deleting payments | Not supported. Corrections would be a reversing entry later. | Honest audit trail and less code |
 | Authentication | DRF token sign-in. Every endpoint except login requires a token. No roles. | Mimics a real internal tool with the least code and no new package. Tokens suit a Vercel frontend with a separate backend. |
-| Demo users | `staff1` and `staff2`, created by `seed_demo_users`. Password from `DEMO_STAFF_PASSWORD`. | Lets us show different users using the same endpoints, without hardcoded production credentials |
+| Demo users | `user1` and `user2`, created by `seed_demo_users`. Password from `DEMO_STAFF_PASSWORD`. | Lets us show different users using the same endpoints, without hardcoded production credentials |
 | Token storage | Browser `localStorage` | Simple. Known XSS exposure; production would use short-lived tokens or httpOnly cookies |
 | Who entered a payment | `created_by` (user id) and `created_at`, set by the server. Null for startup-seed payments. | Optional item in the brief ("record who entered each payment"); the id is enough to show who entered it |
 | Payment history | Included in the property detail response | One request instead of one per fee |
 | Search and filter | Address search on the server (`?search=`). Status filter in the browser. | Status is computed, so filtering it on the server adds complexity for little value |
 | Backend host | Render (Docker) with managed PostgreSQL | Runs our Docker image unchanged |
 | UI components | Plain Tailwind styled like shadcn (shared design tokens, small components). Native `<dialog>` and `<select>`. No component library. | The shadcn look with no extra packages. Native elements give focus and keyboard behavior for free. |
-| Responsive | Mobile first. Tables become cards on phones. | Staff may use phones; the same data and text statuses on every screen size |
+| Responsive | Mobile first. Properties are rows and fees are cards, so one layout works from phone to desktop. | Staff may use phones; the same data and text statuses on every screen size |
 | Client validation | Zod schemas, one file per form. Format rules only. The server stays the authority. | Rules are easy to find and change in one place, and the UI can't bypass the server |
 | API responses | One shape everywhere. Success returns the object (lists as `{ count, results }`). Every error is `{ error: { code, message, request_id, fields? } }`, built by one handler. | The frontend handles errors one way, and it stays compatible when pagination is added |
 | Dates and time zone | `DateField` for due and received dates, UTC timestamps for `created_at`, one `current_date()` in the office's time zone (`REGISTRY_TIME_ZONE`, default `America/New_York`, easy to change) | Overdue flips at the office's local midnight, never by server or browser accident |
@@ -167,18 +168,21 @@ CORS: local development allows `http://localhost:5173`. Production allows only t
 | Import idempotency | Exact duplicate payments (same fee, amount, date, method, reference) are skipped | Payments have no natural key; makes re-upload safe |
 | Import vs existing data | Never overwrites. A fee with a different amount or due date is an error. | Prevents silent changes to charged fees |
 | Manual upload | Same file format and same service as the startup seed | One set of rules, less code |
+| Adding properties and units | Staff enter only an address and unit labels (`POST /api/properties/`, `POST /api/properties/{id}/units/`). The property code (P1, P2...) is generated. | Matches the design mockups, and keeps the code scheme out of the form |
+| Fees for new units | A new unit gets, for each fee year in the registry, that year's usual amount and due date (the most common pair), but only when that due date is today or later. Fees already due are not charged. An empty registry gives no fees. | A new property must not start with an overdue balance for a year that was over before it existed. Deriving the schedule from existing data needs no extra setting. |
+| Unit and property status | Only the four statuses from the brief: paid, partly paid, unpaid, overdue. The server works out a unit's (and a property's) status from its fees: overdue if any is overdue, paid if nothing is owed, partly paid if something is paid and something is owed, unpaid if nothing is paid. No fees: no status. | One vocabulary everywhere (fees, units, properties, filter). "Outstanding" only names the amount owed. The frontend never adds up money. |
+| Theme and layout | Light theme for now, following the design mockups: property rows, one panel per unit (one open at a time) with a fee breakdown and an inline payment history, and modals for payment, add property and add unit | The mockups are the reference. Colors are tokens, so a dark theme is a later change. |
 | Currency display | Two-decimal numbers with a `$` prefix in the UI | The brief doesn't name a currency |
 
 ## 10. What we plan to cut
 
 Not built:
 
-- Adding a property or units from the UI
 - Generating next year's fees
 - Frontend test of the payment form
 - Roles and permissions, pagination, audit log, editing or reversing payments
 
-Optional items we plan to build, after the required items are done: payment history, deploy (Vercel and Render), search and filter, sign-in, and who entered each payment. If time runs short, cut in this order: deploy first, then the status filter, then payment history. Sign-in and `created_by` stay, since every endpoint depends on them.
+Optional items we plan to build, after the required items are done: payment history, deploy (Vercel and Render), search and filter, sign-in, who entered each payment, and adding a property and its units from the UI. If time runs short, cut in this order: deploy first, then the status filter, then payment history. Sign-in and `created_by` stay, since every endpoint depends on them.
 
 The full required and optional list is in the brief: [materials/README.md](materials/README.md).
 

@@ -23,6 +23,7 @@ Office staff (internal tool). Staff sign in with their own account. One role in 
 4. Load registry data from a file in a known format, either at startup or by manual upload, without leaving half-loaded data behind.
 5. Only signed-in staff can see or change data, and every payment shows who entered it and when.
 6. Find things quickly: search properties by address, filter units by status, and see each fee's payment history.
+7. Register new properties and units from the screen. A new unit is charged the annual fees that are still ahead, not the ones already due.
 
 Not goals for the first version: owner portals, online payment, reminders and letters, reporting, multi-city support. See "What we cut" in [DESIGN.md](../DESIGN.md).
 
@@ -49,6 +50,7 @@ Not goals for the first version: owner portals, online payment, reminders and le
 | No overpayment | A payment can't exceed the remaining balance. |
 | Prepayment allowed | A fee can be paid before its due date. The seed data has examples. |
 | Reference optional | Cash and card payments often have no reference. |
+| Fees for a new unit | A new unit gets one fee for each year the registry charges, at that year's usual amount and due date, but only for years whose due date has not passed. A fee that was already due before the unit was added is not charged. |
 | Sign-in required | Every screen and endpoint except sign-in needs a signed-in staff user. |
 | Who entered a payment | The server records the signed-in user's id and the time. The client can't set it. Payments loaded by the startup seed have no user. |
 | Money precision | Two decimal places. All money math is exact (decimal, never floating point). |
