@@ -1,0 +1,518 @@
+# BACKEND.md: Backend design
+
+Part of the design set. Overview: [DESIGN.md](../DESIGN.md). Business rules in plain words: [BUSINESS.md](BUSINESS.md). The UI that consumes this API: [FRONTEND.md](FRONTEND.md).
+
+## 1. Stack
+
+Python, Django, Django REST Framework, Django ORM, PostgreSQL.
+
+Dependencies (kept small):
+
+- `Django`, `djangorestframework`, `psycopg[binary]`
+- Built into DRF (no new package): `rest_framework.authtoken` for sign-in tokens, DRF throttling for the login limit
+- Approved: `django-cors-headers` (CORS) and `gunicorn` (production server)
+- Versions are pinned in `requirements.txt`.
+
+Deliberately not used:
+
+- **Django admin** is not installed. Users are created by a command only, which keeps the attack surface small.
+- **DRF's browsable API** is off. The API renders JSON only, so no static files and no `whitenoise` are needed.
+
+## 2. Structure
+
+```
+backend/
+├── manage.py
+├── requirements.txt
+├── Dockerfile
+├── entrypoint.sh                # startup order: checks, wait for DB, migrate, seed, serve
+├── config/                      # Django project: settings, urls, wsgi
+└── registry/                    # Single Django app
+    ├── models.py                # Property, Unit, Fee, FeeBalance, Payment
+    ├── services/                # Business logic (no HTTP here)
+    │   ├── balances.py          # paid total, balance, status, current_date()
+    │   ├── payments.py          # validate and record a payment
+    │   └── importing.py         # validate and import a registry file (seed and upload)
+    ├── exceptions.py            # ServiceValidationError + the one API error handler
+    ├── checks.py                # startup safety checks (see 6.1)
+    ├── logs.py                  # log_event() helper and the key=value formatter (see 6.2)
+    ├── middleware.py            # creates the request id and logs one line per request
+    ├── serializers.py           # Shape input and output only
+    ├── views.py                 # Thin: parse request, call service, return response
+    ├── urls.py
+    ├── management/commands/seed_registry.py   # runs importing.py on seed/registry.json
+    ├── management/commands/seed_demo_users.py # creates the demo staff users
+    ├── management/commands/rebuild_balances.py # recalculates balances from the payments ledger
+    └── tests/
+```
+
+Rules for the structure:
+
+- **Business logic lives in `services/`.** Views and serializers don't hold rules.
+- Views parse the request, call a service, and return the result.
+- Services don't know about HTTP. They take plain values and raise `ServiceValidationError` with a message per field.
+- No database queries inside serializers (see 4.7).
+
+## 3. Data model
+
+```
+Property 1───* Unit 1───* Fee 1───* Payment *───1 User (created_by)
+                          └── 1───1 FeeBalance
+```
+
+| Model | Fields | Constraints |
+|---|---|---|
+| Property | `code` (e.g. "P1", from seed), `address` | `code` unique, `address` unique |
+| Unit | `property` (FK), `label` | unique (`property`, `label`) |
+| Fee | `unit` (FK), `year`, `amount` Decimal(10,2), `due_date` (date) | unique (`unit`, `year`); `amount` > 0 |
+| FeeBalance | `fee` (one-to-one, primary key), `amount_paid` Decimal(10,2) default 0, `updated_at` | `amount_paid` >= 0 |
+| Payment | `fee` (FK, `PROTECT`), `amount` Decimal(10,2), `received_on` (date), `method` (check, cash, card), `reference` (blank allowed), `created_at` (timestamp), `created_by` (FK to the Django `User`, nullable, `PROTECT`) | `amount` > 0 |
+
+Notes:
+
+- All money is `DecimalField`. Never float.
+- The **payments table is the ledger** and the source of truth. `FeeBalance.amount_paid` is a running total kept in step with it (see 4.7), so screens never sum the ledger.
+- Balance (`amount − amount_paid`) and **status are derived**. Status is never stored, because "overdue" depends on today's date.
+- Payments are append-only for now: no edit or delete.
+- `Payment.fee` uses `PROTECT` so a fee with payments can't be deleted by accident.
+- `Payment.created_by` stores the user id of whoever entered the payment. It is set by the server from the signed-in user, never from the request body. It is null only for payments loaded by the startup seed. `PROTECT` stops a user who entered payments from being deleted.
+- `method` uses Django `TextChoices`. Models define `Meta.ordering` and `__str__`. Migrations are committed.
+- Foreign keys and the unique constraints give the indexes the queries need.
+
+## 4. Business logic
+
+### 4.1 Balance and status (`services/balances.py`)
+
+For a fee, on a given "today" (see 4.6):
+
+- `amount_paid` = the fee's `FeeBalance.amount_paid` (always equal to the sum of its payments, see 4.7).
+- `balance` = `amount` − `amount_paid`.
+- Status, evaluated in this order:
+
+| Condition | Status |
+|---|---|
+| `balance` == 0 | `paid` |
+| `balance` > 0 and `due_date` < today | `overdue` |
+| `0 < amount_paid < amount` | `partly_paid` |
+| `amount_paid` == 0 | `unpaid` |
+
+Overdue takes priority over partly paid and unpaid, matching the brief's definition. A fee is overdue only when `due_date` is strictly before today. On the due date itself it is not yet overdue.
+
+### 4.2 Property totals
+
+- `outstanding_balance`: sum of `balance` over all fees of all units in the property, including fees not yet due.
+- `overdue_balance`: the part of that sum from fees whose status is overdue.
+
+Both are calculated in the database from the fee and balance tables only (the payments table is not touched). The "overdue" condition (`due_date` before `current_date()` and a balance above zero) is written once, as a shared queryset filter, and the status function in `balances.py` uses the same condition. A test checks that the SQL totals match the per-fee statuses for the seed data.
+
+### 4.3 Recording a payment (`services/payments.py`)
+
+Takes a fee id and the input. Returns the saved payment or raises `ServiceValidationError`.
+
+| Field | Rule | Error field |
+|---|---|---|
+| `amount` | Required. Positive, max 2 decimal places. | `amount` |
+| `amount` | Must not exceed the fee's remaining balance. | `amount` |
+| `received_on` | Required. Valid ISO date. Not after `current_date()`. | `received_on` |
+| `method` | Required. One of `check`, `cash`, `card`. | `method` |
+| `reference` | Optional. Trimmed. Max 50 characters. | `reference` |
+| fee | Must exist. | `404` |
+
+Concurrency and balance update: inside one transaction, the fee's `FeeBalance` row is locked (`select_for_update`), the remaining balance is checked, the payment is inserted, and `amount_paid` is increased by the payment amount. Two staff members can't overpay the same fee at once, and a failed payment leaves the balance untouched.
+
+### 4.4 Registry import (`services/importing.py`)
+
+One service serves two entry points, so the rules live in one place:
+
+- **Startup seed:** `python manage.py seed_registry` reads `seed/registry.json`.
+- **Manual upload:** the frontend uploads a file in the same format (`POST /api/import/`).
+
+Input format: exactly the shape of `seed/registry.json` (`exported_on`, `properties` with `units` and `fees`, and `payments`).
+
+Steps:
+
+1. **Parse and validate the whole file first** (structure, types, dates, amounts, methods), collecting every problem with its location, e.g. `payments[3].amount`.
+2. **Write inside one `transaction.atomic()` block.** The import succeeds completely or fails completely. If anything fails, nothing is saved.
+3. Properties, units and fees use `get_or_create` on natural keys (`code`; `property` + `label`; `unit` + `year`). If a fee already exists with a different `amount` or `due_date`, that is a conflict error. Existing data is never overwritten. A new fee gets its balance row (`amount_paid` 0) in the same step.
+4. Each payment is resolved to a fee by (property `code`, unit `label`, `year`). An unknown fee is an error.
+5. Each payment goes through the same rules as a manually entered payment (4.3), including no overpayment against the running balance and no future dates. The fee's balance row is locked and updated as each payment is added (4.3), so an import and a manual payment can't overpay the same fee together. Payments from a manual upload get the uploading user as `created_by`. Payments from the startup seed have no user.
+6. **Duplicate payments are skipped.** A payment already exists when the same fee has one with the same `amount`, `received_on`, `method` and `reference`. This makes re-uploading safe. Known trade-off: two genuinely identical payments in one file look like a duplicate, so the second is skipped.
+7. Amounts are parsed from strings straight into `Decimal`.
+
+Result: counts (`properties_created`, `units_created`, `fees_created`, `payments_created`, `payments_skipped`). The command prints them. The endpoint returns them.
+
+Upload safety: the size cap (1 MB) is checked explicitly before parsing, content must be valid JSON, and only the known fields are read.
+
+### 4.5 Sign-in and users (`rest_framework.authtoken`)
+
+- **Token auth.** Tokens work across origins, which suits a Vercel frontend with a separately hosted backend. Cookie sessions would need `SameSite=None`, CSRF handling and credentialed CORS. JWT would need a new package. Because only token auth is used, CSRF protection isn't needed for the API.
+- **Users** are Django's built-in `User`. No roles: any signed-in user can do everything.
+- **Default permission is `IsAuthenticated`.** Only login and the health check are public. A missing or invalid token returns `401`.
+- **Endpoints:**
+  - `POST /api/auth/login/` with `{ "username", "password" }`. `200` returns `{ "token", "username" }`. Wrong credentials return `400` (standard error, see 5.0).
+  - `POST /api/auth/logout/` deletes the caller's token. `204`.
+  - `GET /api/auth/me/` returns `{ "id", "username" }`.
+- **Login rate limit:** DRF's built-in scoped throttle, 10 requests per minute per client, returning `429`. The throttle cache lives in each server process, so with several workers the limit is approximate. That is enough for a demo, and the production plan covers a shared cache.
+- **Demo users:** `python manage.py seed_demo_users` creates `staff1` and `staff2` if they don't exist (idempotent). The password comes from `DEMO_STAFF_PASSWORD`. If the variable isn't set, the command creates nothing. Locally `.env.example` has a documented default. A deployed instance uses its own password, shared privately with the reviewers.
+- **Showing it works for other users:** sign in as `staff1`, record a payment, sign out, sign in as `staff2` and record another. The payment history shows who entered each one.
+- **Known trade-offs:** DRF tokens don't expire, and the frontend keeps the token in `localStorage`, which is exposed if the site has an XSS bug. Production would use short-lived tokens or httpOnly cookies ([DESIGN.md](../DESIGN.md)).
+
+### 4.6 Dates and time (the safe way)
+
+Two different kinds of values, handled differently:
+
+| Kind | Examples | Storage | Time zone involved? |
+|---|---|---|---|
+| Business date | `due_date`, `received_on` | `DateField` (plain `YYYY-MM-DD`) | No. A due date means the same calendar day for everyone. |
+| Moment in time | `created_at` | timestamp with time zone, stored in UTC | Yes, converted only for display |
+
+Rules:
+
+- `USE_TZ = True`. Naive datetimes are never used.
+- `TIME_ZONE` is the Housing Office's own time zone, set from `REGISTRY_TIME_ZONE` (an IANA name such as `America/Toronto`). The default is `UTC`. **Confirm the office's real time zone before production**, because "overdue" flips at local midnight.
+- **"Today" comes from one function, `current_date()`** in `services/balances.py`. It returns `timezone.localdate()`. Nothing else may call `date.today()`, `datetime.now()` or `datetime.utcnow()`. Overdue, "not in the future", and any other date comparison all use it.
+- `REGISTRY_TODAY` (a fixed date) overrides `current_date()` for tests and demos. The app **refuses to start** if it is set while `DJANGO_DEBUG` is off (see 6.1), so a forgotten variable can't freeze statuses in production.
+- API format: dates are `YYYY-MM-DD`. Timestamps are ISO 8601 in UTC with a `Z`.
+- The frontend never turns a `YYYY-MM-DD` string into a JavaScript `Date`, because that reads it as UTC and can show the previous day ([FRONTEND.md](FRONTEND.md)).
+- The "payment not in the future" rule is server-only, because it depends on the office's time zone, not the browser's.
+
+### 4.7 Fee balance table (fast balances, no N+1)
+
+**Why.** Adding up the payments ledger on every request gets slower as payments grow. Doing it one object at a time is worse (the N+1 problem: one extra query per property, unit or fee, so thousands of queries for a real city). So each fee's running total lives in its own table, and screens read that instead.
+
+**The table.** `FeeBalance` has one row per fee: `fee` (one-to-one), `amount_paid`, `updated_at`. The payments table stays the ledger and the source of truth. The balance table is a running total of it.
+
+**Who keeps it updated.** The payment service, inside the same transaction as the payment insert (4.3). The import does the same for each payment it adds (4.4). A fee and its balance row are created together. If a payment is rolled back, its balance change is rolled back with it.
+
+**Why application code and not a database trigger.**
+
+- Payments can only be created through the service (they are append-only and there is no admin), so there is one write path.
+- A trigger would also catch SQL run outside the app, but it needs raw SQL in migrations, is harder to read and test, and hides logic from Python developers.
+- Safety net: `python manage.py rebuild_balances` recalculates every balance from the ledger and reports differences, and a test checks that the table matches the ledger.
+- If another system ever writes payments, add a trigger then (production plan in [DESIGN.md](../DESIGN.md)).
+
+**What is still calculated.** `balance = amount − amount_paid`. Status is derived from the balance and `current_date()`, because overdue changes with the date.
+
+**Queries.**
+
+- **List:** one query over fees joined to their balances, grouped by property: distinct unit count, total balance, and overdue balance (the shared overdue filter from 4.2). The payments table isn't touched. Fee and balance are one-to-one, so no rows are duplicated and the sums are correct.
+- **Detail:** properties, units, and fees with `select_related("balance")`, plus one prefetch of payments for the history (newest first, with `select_related("created_by")` so usernames arrive in the same query). A fixed handful of queries.
+- **Rule:** serializers never run queries of their own.
+- **Proof:** a test asserts the exact query count for list and detail, and that it stays the same after more properties are added.
+
+## 5. API
+
+Base path `/api/`. JSON, except the upload. Money is returned as strings with two decimals (`"250.00"`). Dates are `YYYY-MM-DD`. Timestamps are ISO 8601 UTC. Every endpoint except `POST /api/auth/login/` and `GET /api/health/` requires `Authorization: Token <token>`. No pagination in the first version.
+
+### 5.0 Response conventions (the same for every endpoint)
+
+**Success**
+
+| Case | Status | Body |
+|---|---|---|
+| Read one thing | `200` | The object itself |
+| Read a list | `200` | `{ "count": 3, "results": [ ... ] }` (the shape pagination would use later, so adding it won't break the frontend) |
+| Create | `201` | The created object |
+| Nothing to return (logout) | `204` | Empty |
+
+**Errors: one shape, always**
+
+```json
+{
+  "error": {
+    "code": "validation_error",
+    "message": "Please correct the highlighted fields.",
+    "request_id": "req_8f3a2c1d9b7e",
+    "fields": { "amount": ["Payment of 300.00 is more than the remaining balance of 250.00."] }
+  }
+}
+```
+
+- `code` is a stable machine-readable string. `message` is a short sentence for people. `request_id` identifies the request in the logs (see 6.2) and is also sent in an `X-Request-ID` header on every response, success or error, so support can find the exact request. `fields` appears only for validation errors, keyed by field name (or by location for imports, e.g. `payments[3].amount`). Values are lists of messages. A problem about the whole form uses the key `non_field_errors`, and a file problem uses `file`.
+
+| Status | `code` | When |
+|---|---|---|
+| `400` | `validation_error` | Bad input, including wrong login credentials and any import problem |
+| `401` | `not_authenticated` | Missing or invalid token |
+| `403` | `permission_denied` | Reserved (no roles yet) |
+| `404` | `not_found` | Unknown fee or property |
+| `405` | `method_not_allowed` | Wrong HTTP method |
+| `413` | `payload_too_large` | Upload over 1 MB |
+| `429` | `throttled` | Too many login attempts |
+| `500` | `server_error` | Unexpected failure. The message is generic. Details are logged, never returned. |
+| `503` | `service_unavailable` | Health check could not reach the database |
+
+One DRF exception handler (`registry/exceptions.py`) builds every error response, so even framework errors (401, 404, 405, 429) have this shape. Services raise `ServiceValidationError` and never build responses.
+
+**Why this shape.** It follows the common payment-API pattern, as in [Stripe's error object](https://docs.stripe.com/api/errors): one `error` object with a machine `code`, a human `message`, the field in error, and a request id for support. Keys are snake_case and missing values are left out, like a plain Python dict. The formal IETF standard, [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html) (`application/problem+json`, with `type`, `title`, `status`, `detail`), is a close cousin. We didn't pick it because its URI-based `type` and extra members add ceremony without helping a single internal frontend. Money stays a two-decimal string, as in the seed file and as PayPal does, rather than integer cents as Stripe does.
+
+### 5.1 `GET /api/properties/`
+
+Optional query: `?search=oak` filters by address (case-insensitive, contains).
+
+```json
+{
+  "count": 3,
+  "results": [
+    {
+      "id": 1,
+      "code": "P1",
+      "address": "120 Oak Street",
+      "unit_count": 4,
+      "outstanding_balance": "936.00",
+      "overdue_balance": "250.00"
+    }
+  ]
+}
+```
+
+### 5.2 `GET /api/properties/{id}/`
+
+```json
+{
+  "id": 1,
+  "code": "P1",
+  "address": "120 Oak Street",
+  "outstanding_balance": "936.00",
+  "units": [
+    {
+      "id": 1,
+      "label": "1A",
+      "fees": [
+        {
+          "id": 10,
+          "year": 2026,
+          "amount": "250.00",
+          "due_date": "2026-07-01",
+          "amount_paid": "250.00",
+          "balance": "0.00",
+          "status": "paid",
+          "payments": [
+            {
+              "id": 1,
+              "amount": "250.00",
+              "received_on": "2026-03-02",
+              "method": "check",
+              "reference": "1043",
+              "created_at": "2026-12-02T14:05:00Z",
+              "created_by": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+`status` is one of `paid`, `partly_paid`, `unpaid`, `overdue`.
+
+Each fee includes its `payments` (the payment history), newest `received_on` first. `created_by` is the username of whoever entered it, or `null` for payments loaded by the startup seed. The history comes with the detail response, so the UI needs no request per fee.
+
+### 5.3 `POST /api/fees/{fee_id}/payments/`
+
+Request:
+
+```json
+{ "amount": "50.00", "received_on": "2026-11-20", "method": "check", "reference": "1050" }
+```
+
+- `201`: the saved payment (with `created_by` as the username) and the fee's updated totals:
+
+```json
+{
+  "id": 16,
+  "amount": "50.00",
+  "received_on": "2026-11-20",
+  "method": "check",
+  "reference": "1050",
+  "created_at": "2026-12-02T14:05:00Z",
+  "created_by": "staff1",
+  "fee": { "id": 10, "amount_paid": "88.00", "balance": "174.00", "status": "partly_paid" }
+}
+```
+
+  The current frontend refetches the property detail after a save, so it only needs the `201`. The fee totals are there for any client that doesn't want a second request.
+- `400`: the standard error with `fields` (for example `amount`).
+- `404`: the fee doesn't exist.
+- Double submit: the UI disables Save while the request is in flight. Payment APIs such as Stripe also accept an `Idempotency-Key` header so a retried request can't record a second payment. That is left to the production plan ([DESIGN.md](../DESIGN.md)).
+
+### 5.4 `POST /api/import/`
+
+`multipart/form-data` with one field, `file`, in the seed format.
+
+- `200`: the import summary.
+
+```json
+{
+  "properties_created": 0,
+  "units_created": 0,
+  "fees_created": 0,
+  "payments_created": 2,
+  "payments_skipped": 15
+}
+```
+
+- `400`: nothing was saved. The standard error, with every problem listed in `fields` by location:
+
+```json
+{
+  "error": {
+    "code": "validation_error",
+    "message": "The file has 2 problems. Nothing was imported.",
+    "fields": {
+      "payments[3].amount": ["Payment of 300.00 is more than the remaining balance of 250.00."],
+      "payments[7]": ["No fee found for property P9, unit 1A, year 2026."]
+    }
+  }
+}
+```
+
+- `413`: the file is larger than the size cap.
+
+### 5.5 Auth endpoints
+
+See 4.5. Responses follow the same conventions: `POST /api/auth/login/` returns `200 { "token", "username" }`, `POST /api/auth/logout/` returns `204`, and `GET /api/auth/me/` returns `200 { "id", "username" }`.
+
+### 5.6 `GET /api/health/`
+
+Public, not rate limited, and exempt from the HTTPS redirect (so the hosting platform's health check isn't redirected). It runs a trivial database query.
+
+- `200 { "status": "ok" }` when the app and the database respond.
+- `503` with the standard error (`service_unavailable`) when the database can't be reached.
+- It returns no version, settings or other internals.
+
+### 5.7 Payment history
+
+No separate endpoint. History is part of the property detail response (5.2).
+
+## 6. Configuration and startup
+
+All settings come from environment variables (no secrets in code). The full table is in [DESIGN.md](../DESIGN.md). Backend-specific points:
+
+- `DJANGO_SECRET_KEY`, `DJANGO_DEBUG` (**defaults to false**, so forgetting it fails safe), `DJANGO_ALLOWED_HOSTS`
+- Database: `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_SSLMODE` (separate variables, no extra package; set `require` for a hosted database)
+- `CORS_ALLOWED_ORIGINS`: `http://localhost:5173` locally, only the Vercel origin in production, no wildcard. Cookies and credentials are not used. The `X-Request-ID` response header is exposed (`CORS_EXPOSE_HEADERS`) so browser code can read it.
+- `REGISTRY_TIME_ZONE`: the office's IANA time zone (default `UTC`)
+- `REGISTRY_TODAY`: optional fixed date for tests and demos. Not allowed in production.
+- `DEMO_STAFF_PASSWORD`: password for the seeded demo users (`staff1`, `staff2`)
+- `PORT`: set by the host. The server binds to it (default 8000).
+- `LOG_LEVEL`: default `INFO`. Logs go to stdout. Tokens, passwords and request bodies are never logged.
+
+### 6.1 Startup checks (run before anything else)
+
+Safety checks run first, before waiting for the database, migrating or seeding, so a bad configuration stops the deploy early with a clear message instead of failing halfway.
+
+When `DJANGO_DEBUG` is off, `registry/checks.py` (registered as Django system checks) raises an error if any of these is true:
+
+- `DJANGO_SECRET_KEY` is missing, too short (under 50 characters) or still the development placeholder
+- `DJANGO_ALLOWED_HOSTS` is empty
+- `CORS_ALLOWED_ORIGINS` is empty or contains `*`
+- `REGISTRY_TODAY` is set
+- `DEMO_STAFF_PASSWORD` is still the local default from `.env.example`
+
+Production security settings are set so that `python manage.py check --deploy` reports no warnings: `SECURE_PROXY_SSL_HEADER` (the host terminates HTTPS), `SECURE_SSL_REDIRECT` with the health path exempt, HSTS, secure cookie flags, and `X_FRAME_OPTIONS`.
+
+Startup order in `entrypoint.sh`:
+
+1. `manage.py check` (and `check --deploy` when `DJANGO_DEBUG` is off). Stop on any error.
+2. Wait for the database.
+3. `migrate`
+4. `seed_registry` and `seed_demo_users` (both idempotent, so restarts are safe)
+5. Start `gunicorn` on `$PORT`.
+
+CI runs the same two checks with a production-like environment.
+
+### 6.2 Logging
+
+One simple format everywhere, readable by a person and easy to grep or parse. It uses Python's built-in `logging`, so no package. Logs go to stdout, where Docker and Render collect them.
+
+**Format.** One line per event, `key=value` pairs, lowercase snake_case keys, values with spaces in double quotes:
+
+```
+time=2026-12-02T14:05:00Z level=INFO process=payment event=recorded request_id=req_8f3a2c1d9b7e user=staff1 fee_id=10 amount=50.00 balance=212.00
+```
+
+**Base fields, on every line, in this order**
+
+| Field | Meaning |
+|---|---|
+| `time` | UTC, ISO 8601 with `Z` |
+| `level` | `INFO` normal, `WARNING` rejected or suspicious, `ERROR` unexpected or failed |
+| `process` | Which part of the app, from the fixed list below |
+| `event` | What happened, a short fixed word such as `recorded` or `rejected` |
+| `request_id` | The id from the API response (`req_...`), or `-` outside a request (commands) |
+| `user` | Username of the signed-in user, or `-` |
+
+After these come the extra fields for that process.
+
+**Processes and events**
+
+| `process` | `event` values | Extra fields |
+|---|---|---|
+| `startup` | `check_passed`, `check_failed`, `migrated`, `seeded`, `server_started` | `step`, `reason`, counts |
+| `request` | `completed` (one line for every request) | `method`, `path`, `status`, `duration_ms` |
+| `auth` | `login_succeeded`, `login_failed`, `logout`, `throttled` | `username`, `reason` |
+| `payment` | `recorded`, `rejected` | `fee_id`, `amount`, `method`, `balance`, `reason` (the fields in error) |
+| `import` | `started`, `finished`, `failed` | `source` (`seed` or `upload`), counts, `problems` |
+| `balance` | `rebuilt`, `drift_found` | `fees_checked`, `drift_count` |
+| `health` | `failed` (a success is not logged, to avoid noise) | `reason` |
+| `error` | `unhandled` | `exception` (class name), `path` |
+
+Examples:
+
+```
+time=2026-12-02T14:04:10Z level=WARNING process=auth event=login_failed request_id=req_41c0d7a2e9b3 user=- username=staff1 reason=wrong_password
+time=2026-12-02T14:05:00Z level=WARNING process=payment event=rejected request_id=req_77aa10c4be52 user=staff2 fee_id=10 amount=300.00 reason=amount
+time=2026-12-02T14:07:30Z level=INFO process=import event=finished request_id=req_c95e2b08d1f4 user=staff1 source=upload payments_created=2 payments_skipped=15
+time=2026-12-02T14:07:30Z level=INFO process=request event=completed request_id=req_c95e2b08d1f4 user=staff1 method=POST path=/api/import/ status=200 duration_ms=84
+```
+
+**How it works**
+
+- `log_event(process, event, level, **fields)` in `logs.py` is the only way to write a log line, so every line has the same shape. Nobody formats a log string by hand.
+- `middleware.py` creates a new request id for every request (it never trusts one sent by the client), stores it, and adds it to the `X-Request-ID` response header and to error bodies. Every log line written during the request gets the same `request_id` and `user` automatically.
+- For an unexpected error, the `error` / `unhandled` line is followed by Python's normal traceback lines.
+
+**How support uses it.** Ask the user for the `request_id` shown in the error (or the `X-Request-ID` header), then search the logs for `request_id=req_...` to see everything that happened in that request.
+
+**Never logged:** passwords, tokens, request bodies, uploaded file contents, and payment references. Only ids and amounts are logged for payments.
+
+**Level.** `LOG_LEVEL` sets the minimum level (default `INFO`).
+
+## 7. Deployment readiness (Render)
+
+Facts checked against Render's docs ([free tier](https://render.com/docs/free), [Blueprint reference](https://render.com/docs/blueprint-spec), [health checks](https://render.com/docs/health-checks)):
+
+- A free web service spins down after 15 minutes without traffic, and the next request takes about a minute to wake it.
+- A free Render Postgres expires after 30 days and has no backups.
+
+What this means for the design:
+
+- **Database:** use a managed Postgres that doesn't expire in 30 days (Neon's free tier is the choice to check at deploy time), in the same region as the backend. The review call may happen after 30 days, so an expiring database is a real risk. Connection uses the `POSTGRES_*` variables with `POSTGRES_SSLMODE=require`.
+- **Cold start:** startup runs checks, migrate and seed before serving. All are quick and idempotent. The README tells reviewers the first request may take about a minute.
+- **Blueprint:** a `render.yaml` at the repo root describes the web service: Docker runtime, `backend/Dockerfile`, `healthCheckPath: /api/health/`, and environment variables. Secrets are marked as set in the dashboard, not stored in the file. Verify field names against the Blueprint reference when writing it.
+- **Migrations run in `entrypoint.sh`**, not in a Render pre-deploy step, because pre-deploy commands could not be confirmed for the free plan. This also keeps Docker Compose and Render identical.
+- **Dockerfile:** slim Python image, dependencies pinned, non-root user, `PYTHONUNBUFFERED=1`, binds to `$PORT`.
+- Deploy order and the runbook are in [DESIGN.md](../DESIGN.md).
+
+## 8. Tests (required by the brief)
+
+Django test runner against PostgreSQL. No tests are added beyond what the exam asks for and the rules above.
+
+| Area | Cases |
+|---|---|
+| Balance math | Sum of split payments equals the fee exactly (30.04 + 70.07 + 149.89 = 250.00, status `paid`). Balance for partial and no payments. |
+| Status | `paid`, `partly_paid`, `unpaid`, `overdue`. Overdue beats partly paid. Not overdue on the due date, overdue the day after. Uses `REGISTRY_TODAY`. |
+| Dates and time | "Today" follows `REGISTRY_TIME_ZONE`, including just before and after local midnight. A payment dated tomorrow (office time) is rejected. |
+| Property totals | `outstanding_balance` and `overdue_balance` for the seed data (936.00, 780.00, 1036.00). |
+| Payment rules | Zero or negative amount, more than 2 decimals, overpayment, future date, bad method, missing fields, overlong reference. Valid payment with and without a reference. |
+| Response format | Every error case returns `{ "error": { "code", "message", "request_id" } }`, validation errors include `fields`, and every response has an `X-Request-ID` header. Covers `400`, `401`, `404`, `405`, `413`. Lists return `{ count, results }`. |
+| Query count | Exact query count for the list and detail endpoints, unchanged after adding more properties. |
+| Balance table | `amount_paid` equals the ledger sum after the seed load, after a payment, after an import, and after a rejected (rolled back) payment. `rebuild_balances` repairs a deliberately corrupted row. |
+| Auth | Login returns a token. Wrong password is rejected. Every other endpoint returns `401` without a token. `created_by` is set from the signed-in user and a `created_by` in the request body is ignored. Two different users can each record a payment. Login is throttled after the limit. |
+| Health | `200` with no token. `503` when the database is unavailable. |
+| Startup checks | Each unsafe production setting in 6.1 makes `manage.py check` fail. |
+| Logging | A payment, a failed login and an import each write one line in the 6.2 format with the same `request_id` as the response header. Passwords and tokens never appear in the log output. |
+| Search | `?search=` matches addresses case-insensitively. |
+| Import | Seed loads to the expected counts. Second run creates nothing new. A bad row saves nothing (atomic). Conflicting fee amount is rejected. |
