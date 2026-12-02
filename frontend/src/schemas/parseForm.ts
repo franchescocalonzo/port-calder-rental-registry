@@ -1,0 +1,24 @@
+import type { ZodType } from "zod";
+
+import type { FieldErrors } from "../api/request";
+
+export type ParseResult<T> = { ok: true; data: T } | { ok: false; errors: FieldErrors };
+
+/**
+ * Checks form values against a schema. On failure returns the messages per field
+ * (the first problem of each field), in the same shape the API uses for its field errors.
+ */
+export function parseForm<T>(schema: ZodType<T>, values: unknown): ParseResult<T> {
+  const result = schema.safeParse(values);
+  if (result.success) {
+    return { ok: true, data: result.data };
+  }
+  const errors: FieldErrors = {};
+  for (const issue of result.error.issues) {
+    const field = String(issue.path[0] ?? "non_field_errors");
+    if (!errors[field]) {
+      errors[field] = [issue.message];
+    }
+  }
+  return { ok: false, errors };
+}
