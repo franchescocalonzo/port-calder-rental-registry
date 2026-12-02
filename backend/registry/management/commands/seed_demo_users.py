@@ -5,11 +5,11 @@ from django.core.management.base import BaseCommand
 
 from registry.logs import log_event
 
-DEMO_USERNAMES = ("staff1", "staff2")
+DEMO_USERNAMES = ("user1", "user2")
 
 
 class Command(BaseCommand):
-    """Creates staff1 and staff2 when they do not exist. Existing users are left as they are."""
+    """Creates user1 and user2 when they do not exist. Existing users are left as they are."""
 
     help = "Creates the demo staff users using DEMO_STAFF_PASSWORD. Does nothing when it is not set."
 

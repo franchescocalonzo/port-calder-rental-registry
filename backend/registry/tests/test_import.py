@@ -175,11 +175,11 @@ class CommandTests(TestCase):
         """Without DEMO_STAFF_PASSWORD no user is created."""
         with override_settings(DEMO_STAFF_PASSWORD=""):
             self.assertIn("no demo users created", self.run_command("seed_demo_users"))
-        self.assertFalse(get_user_model().objects.filter(username="staff1").exists())
+        self.assertFalse(get_user_model().objects.filter(username="user1").exists())
 
     def test_demo_users_are_created_once(self):
-        """staff1 and staff2 are created, can sign in with the password, and are not created twice."""
+        """user1 and user2 are created, can sign in with the password, and are not created twice."""
         with override_settings(DEMO_STAFF_PASSWORD=DEMO_PASSWORD):
-            self.assertIn("staff1, staff2", self.run_command("seed_demo_users"))
+            self.assertIn("user1, user2", self.run_command("seed_demo_users"))
             self.assertIn("none (already exist)", self.run_command("seed_demo_users"))
-        self.assertIsNotNone(authenticate(username="staff1", password=DEMO_PASSWORD))
+        self.assertIsNotNone(authenticate(username="user1", password=DEMO_PASSWORD))

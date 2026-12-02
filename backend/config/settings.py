@@ -11,7 +11,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Fallback values. The startup checks (registry/checks.py) refuse the secret
 # key and the demo password below whenever DJANGO_DEBUG is off.
 DEVELOPMENT_SECRET_KEY = "development-only-insecure-secret-key-do-not-use-in-production"
-LOCAL_DEMO_PASSWORD_DEFAULT = "local-demo-password"
+LOCAL_DEMO_PASSWORD_DEFAULT = "1234"
 DEFAULT_OFFICE_TIME_ZONE = "America/New_York"
 LOCAL_FRONTEND_ORIGIN = "http://localhost:5173"
 
