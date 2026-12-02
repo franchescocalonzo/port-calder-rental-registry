@@ -94,6 +94,11 @@ USE_I18N = False
 # A fixed "today" for tests and demos. The startup checks refuse it in production.
 REGISTRY_TODAY = os.environ.get("REGISTRY_TODAY", "").strip()
 
+# --- Seed data -----------------------------------------------------------------
+
+# Where `manage.py seed_registry` reads the registry file from.
+SEED_FILE_PATH = os.environ.get("SEED_FILE_PATH") or str(BASE_DIR.parent / "seed" / "registry.json")
+
 # --- Demo users ----------------------------------------------------------------
 
 DEMO_STAFF_PASSWORD = os.environ.get("DEMO_STAFF_PASSWORD", "")
