@@ -52,6 +52,9 @@ def build_database_settings():
 
 # Defaults to off, so forgetting the variable fails safe in production.
 DEBUG = read_bool("DJANGO_DEBUG", False)
+# Decided once from the environment. The startup checks use this instead of DEBUG,
+# because Django's test runner switches DEBUG off while tests run.
+PRODUCTION_MODE = not DEBUG
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or DEVELOPMENT_SECRET_KEY
 ALLOWED_HOSTS = read_list("DJANGO_ALLOWED_HOSTS")
 

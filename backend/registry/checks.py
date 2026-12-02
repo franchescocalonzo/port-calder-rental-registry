@@ -85,10 +85,10 @@ def check_demo_password():
 
 @register()
 def check_registry_configuration(app_configs, **kwargs):
-    """Collects every unsafe or invalid setting. Production-only rules apply when DEBUG is off."""
+    """Collects every unsafe or invalid setting. Production-only rules apply when DJANGO_DEBUG is off."""
     # An invalid REGISTRY_TIME_ZONE never reaches this point: Django refuses it while loading settings.
     errors = check_fixed_today_format()
-    if not settings.DEBUG:
+    if settings.PRODUCTION_MODE:
         errors += (
             check_secret_key()
             + check_allowed_hosts()
