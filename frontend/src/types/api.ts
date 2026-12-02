@@ -9,6 +9,8 @@ export interface PropertySummary {
   unit_count: number;
   outstanding_balance: string;
   overdue_balance: string;
+  /** One of the four statuses for the whole property, worked out by the server. Null when it has no fees. */
+  status: FeeStatus | null;
 }
 
 export interface PropertyList {
@@ -41,6 +43,10 @@ export interface Fee {
 export interface Unit {
   id: number;
   label: string;
+  /** What is still owed on all the unit's fees. */
+  outstanding_balance: string;
+  /** One of the four statuses for the whole unit, worked out by the server. Null when the unit has no fees. */
+  status: FeeStatus | null;
   fees: Fee[];
 }
 
@@ -49,7 +55,17 @@ export interface PropertyDetail {
   code: string;
   address: string;
   outstanding_balance: string;
+  /** One of the four statuses for the whole property, worked out by the server. Null when it has no fees. */
+  status: FeeStatus | null;
+  /** Today's date in the office time zone (YYYY-MM-DD). Used to prefill the payment date. */
+  as_of: string;
   units: Unit[];
+}
+
+export interface AddedUnit {
+  id: number;
+  label: string;
+  fees_created: number;
 }
 
 export interface PaymentInput {

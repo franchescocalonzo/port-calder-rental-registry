@@ -1,21 +1,89 @@
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthContext";
 import { cn } from "../lib/cn";
-import { Button } from "./ui/Button";
+import { BuildingIcon, HomeIcon, LogOutIcon, MenuIcon, UploadIcon, UserCircleIcon } from "./ui/icons";
 
-/** Styles a navigation link; the current page is also marked with aria-current by NavLink. */
-function navLinkClasses({ isActive }: { isActive: boolean }): string {
-  return cn(
-    "rounded-md px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-    isActive ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
+const NAV_ITEM_CLASSES =
+  "flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+/** The logo and the name of the app. It links to the main screen. */
+function Brand() {
+  return (
+    <Link to="/" className="flex items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <BuildingIcon width={32} height={32} className="shrink-0" />
+      <span>
+        <span className="block text-lg font-semibold leading-tight">Port Calder</span>
+        <span className="block text-sm text-muted-foreground">Rental Registry</span>
+      </span>
+    </Link>
   );
 }
 
-/** The frame around every signed-in page: skip link, header with navigation and sign-out, and the page itself. */
+/** One link of the sidebar. The current page is highlighted and marked with aria-current. */
+function NavItem({ to, current, icon, children }: { to: string; current: boolean; icon: ReactNode; children: ReactNode }) {
+  return (
+    <Link
+      to={to}
+      aria-current={current ? "page" : undefined}
+      className={cn(NAV_ITEM_CLASSES, current ? "bg-info/10 text-info" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
+    >
+      {icon}
+      {children}
+    </Link>
+  );
+}
+
+interface SidebarMenuProps {
+  username: string | null;
+  onSignOut: () => void;
+}
+
+/** The links and the signed-in user, used in the sidebar on large screens and in the menu on phones. */
+function SidebarMenu({ username, onSignOut }: SidebarMenuProps) {
+  const { pathname } = useLocation();
+  // Properties stays highlighted on a property's own screen too.
+  const onProperties = pathname === "/" || pathname.startsWith("/properties");
+  return (
+    <>
+      <nav aria-label="Main" className="grid gap-1">
+        <NavItem to="/" current={onProperties} icon={<HomeIcon />}>
+          Properties
+        </NavItem>
+        <NavItem to="/import" current={pathname.startsWith("/import")} icon={<UploadIcon />}>
+          Import
+        </NavItem>
+      </nav>
+      <div className="mt-auto grid gap-1 border-t pt-4">
+        <p className="flex min-h-11 items-center gap-3 px-3 text-sm">
+          <UserCircleIcon className="shrink-0" />
+          <span>
+            <span className="sr-only">Signed in as </span>
+            {username}
+          </span>
+        </p>
+        <button type="button" onClick={onSignOut} className={cn(NAV_ITEM_CLASSES, "w-full text-left text-muted-foreground hover:bg-muted hover:text-foreground")}>
+          <LogOutIcon />
+          Sign out
+        </button>
+      </div>
+    </>
+  );
+}
+
+/**
+ * The frame around every signed-in page: a sidebar on large screens (logo, Properties, Import, the signed-in
+ * user and Sign out), and on a phone a slim top bar whose menu button opens the same links.
+ */
 export function AppLayout() {
   const { username, signOut } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // Going to another page closes the phone menu.
+  useEffect(() => setMenuOpen(false), [pathname]);
 
   /** Signs out on the server and in the browser, then shows the sign-in page. */
   async function handleSignOut() {
@@ -24,38 +92,44 @@ export function AppLayout() {
   }
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen md:grid md:grid-cols-[16rem_minmax(0,1fr)]">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-10 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:ring-2 focus:ring-ring"
       >
         Skip to main content
       </a>
-      <header className="border-b">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
-          <Link to="/" className="text-base font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            Port Calder Rental Registry
-          </Link>
-          <nav aria-label="Main" className="flex items-center gap-1">
-            <NavLink to="/" end className={navLinkClasses}>
-              Properties
-            </NavLink>
-            <NavLink to="/import" className={navLinkClasses}>
-              Import
-            </NavLink>
-          </nav>
-          <div className="flex items-center gap-3">
-            <span className="text-sm text-muted-foreground">
-              Signed in as <strong className="font-semibold text-foreground">{username}</strong>
-            </span>
-            <Button variant="outline" onClick={handleSignOut}>
-              Sign out
-            </Button>
-          </div>
+
+      {/* Phone: a slim top bar with a menu button */}
+      <header className="border-b md:hidden">
+        <div className="flex items-center justify-between gap-3 px-4 py-3">
+          <Brand />
+          <button
+            type="button"
+            aria-expanded={menuOpen}
+            aria-controls="phone-menu"
+            aria-label="Menu"
+            onClick={() => setMenuOpen((previous) => !previous)}
+            className="inline-flex size-11 items-center justify-center rounded-lg border hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <MenuIcon />
+          </button>
+        </div>
+        <div id="phone-menu" hidden={!menuOpen} className="grid gap-4 px-4 pb-4">
+          <SidebarMenu username={username} onSignOut={handleSignOut} />
         </div>
       </header>
-      <main id="main" className="mx-auto max-w-6xl px-4 py-6">
-        <Outlet />
+
+      {/* Large screens: the sidebar */}
+      <aside className="sticky top-0 hidden h-screen flex-col gap-6 border-r bg-muted/40 p-4 md:flex">
+        <Brand />
+        <SidebarMenu username={username} onSignOut={handleSignOut} />
+      </aside>
+
+      <main id="main" className="w-full min-w-0 px-4 py-6 md:px-8">
+        <div className="mx-auto max-w-5xl">
+          <Outlet />
+        </div>
       </main>
     </div>
   );

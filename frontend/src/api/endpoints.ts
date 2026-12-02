@@ -1,4 +1,4 @@
-import type { ImportSummary, LoginResult, PaymentInput, PropertyDetail, PropertyList } from "../types/api";
+import type { AddedUnit, ImportSummary, LoginResult, PaymentInput, PropertyDetail, PropertyList, PropertySummary } from "../types/api";
 import { request } from "./request";
 
 /** Exchanges a username and password for a token. */
@@ -32,4 +32,14 @@ export function importRegistry(file: File): Promise<ImportSummary> {
   const formData = new FormData();
   formData.append("file", file);
   return request<ImportSummary>("/api/import/", { method: "POST", formData });
+}
+
+/** Adds a property with its units. The server gives each unit the registry's usual annual fees. */
+export function createProperty(address: string, units: string[]): Promise<PropertySummary> {
+  return request<PropertySummary>("/api/properties/", { method: "POST", json: { address, units } });
+}
+
+/** Adds one unit to a property. */
+export function addUnit(propertyId: number | string, label: string): Promise<AddedUnit> {
+  return request<AddedUnit>(`/api/properties/${encodeURIComponent(String(propertyId))}/units/`, { method: "POST", json: { label } });
 }

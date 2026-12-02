@@ -15,7 +15,9 @@ export function parseForm<T>(schema: ZodType<T>, values: unknown): ParseResult<T
   }
   const errors: FieldErrors = {};
   for (const issue of result.error.issues) {
-    const field = String(issue.path[0] ?? "non_field_errors");
+    // A problem inside a list keeps its position, like the API does: units[1].
+    const [first, second] = issue.path;
+    const field = first === undefined ? "non_field_errors" : typeof second === "number" ? `${String(first)}[${second}]` : String(first);
     if (!errors[field]) {
       errors[field] = [issue.message];
     }

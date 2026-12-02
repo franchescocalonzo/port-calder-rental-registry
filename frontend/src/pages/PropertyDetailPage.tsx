@@ -2,95 +2,139 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { getProperty } from "../api/endpoints";
+import { AddUnitDialog } from "../components/AddUnitDialog";
 import { ErrorNotice } from "../components/ErrorNotice";
 import { PaymentDialog, type PaymentTarget } from "../components/PaymentDialog";
+import { PropertyStatusPill } from "../components/StatusBadge";
+import { UnitCard } from "../components/UnitCard";
 import { Alert } from "../components/ui/Alert";
-import { Field } from "../components/ui/Field";
+import { Card } from "../components/ui/Card";
+import { PlusCircleIcon } from "../components/ui/icons";
 import { Select } from "../components/ui/Input";
-import { UnitFees } from "../components/UnitFees";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useResource } from "../hooks/useResource";
-import { formatMoney } from "../lib/format";
+import { formatMoney, pluralize } from "../lib/format";
 import { STATUS_LABELS, STATUS_VALUES } from "../lib/status";
 import type { FeeStatus } from "../types/api";
 import { NotFoundPage } from "./NotFoundPage";
 
 type StatusFilter = FeeStatus | "all";
 
-/** The property screen: every unit with its fees, a status filter, payment history, and the payment dialog. */
+/** The property screen: each unit is a panel that expands to its annual fee breakdown and payment history. */
 export function PropertyDetailPage() {
   const { id = "" } = useParams();
   const { data: property, error, loading, reload } = useResource((signal) => getProperty(id, signal), [id]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [openUnitId, setOpenUnitId] = useState<number | null>(null);
   const [paymentTarget, setPaymentTarget] = useState<PaymentTarget | null>(null);
-  const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  const [addUnitOpen, setAddUnitOpen] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
   useDocumentTitle(property?.address ?? "Property");
 
   if (error?.status === 404) {
     return <NotFoundPage message="Property not found." />;
   }
 
-  /** Closes the dialog, reloads the balances and tells the user the payment was saved. */
+  /** Closes the payment modal, reloads the balances and tells the user the payment was saved. */
   function handlePaymentSaved() {
     setPaymentTarget(null);
-    setSavedMessage("Payment recorded. The balance and status are updated.");
+    setMessage("Payment recorded. The balance and status are updated.");
     reload();
   }
 
-  // A unit is shown when any of its fees has the chosen status.
-  const visibleUnits = property?.units.filter((unit) => statusFilter === "all" || unit.fees.some((fee) => fee.status === statusFilter)) ?? [];
+  /** Closes the add-unit modal, reloads the units and opens the new one. */
+  function handleUnitAdded(unitId: number, label: string) {
+    setAddUnitOpen(false);
+    setOpenUnitId(unitId);
+    setMessage(`Unit ${label} added.`);
+    reload();
+  }
+
+  // The filter uses the same status as the pill on each unit, so what you pick is what you see.
+  const visibleUnits = property?.units.filter((unit) => statusFilter === "all" || unit.status === statusFilter) ?? [];
 
   return (
     <div className="grid gap-5">
-      <Link to="/" className="w-fit text-sm underline underline-offset-4">
-        &larr; All properties
-      </Link>
+      <nav aria-label="Breadcrumb" className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        Property /{" "}
+        <Link to="/" className="underline underline-offset-4 hover:text-foreground">
+          Back to properties
+        </Link>
+      </nav>
 
       {error && <ErrorNotice error={error} />}
       {loading && !property && <p role="status">Loading property...</p>}
 
       {property && (
         <>
-          <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h1 className="text-2xl font-semibold">{property.address}</h1>
-              <p className="text-muted-foreground">
-                Outstanding balance: <strong className="text-foreground">{formatMoney(property.outstanding_balance)}</strong>
-              </p>
+              <p className="text-muted-foreground">{pluralize(property.units.length, "registered unit")}</p>
             </div>
-            <div className="w-full sm:w-56">
-              <Field id="status-filter" label="Show status">
-                {(control) => (
-                  <Select {...control} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}>
-                    <option value="all">All</option>
-                    {STATUS_VALUES.map((status) => (
-                      <option key={status} value={status}>
-                        {STATUS_LABELS[status]}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Field>
-            </div>
+            <PropertyStatusPill status={property.status} amount={formatMoney(property.outstanding_balance)} />
           </div>
 
-          {savedMessage && <Alert tone="success">{savedMessage}</Alert>}
-          {visibleUnits.length === 0 && <p role="status">No units have fees with this status.</p>}
+          {message && <Alert tone="success">{message}</Alert>}
 
-          {visibleUnits.map((unit) => (
-            <UnitFees
-              key={unit.id}
-              unit={unit}
-              onRecordPayment={(fee, unitLabel) => {
-                setSavedMessage(null);
-                setPaymentTarget({ fee, unitLabel });
-              }}
-            />
-          ))}
+          <Card className="p-4 sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-xl font-semibold">Units</h2>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-label="Add unit"
+                onClick={() => setAddUnitOpen(true)}
+                className="inline-flex size-11 items-center justify-center rounded-full hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <PlusCircleIcon width={24} height={24} />
+              </button>
+            </div>
+
+            <div className="mt-3 flex items-center justify-between gap-3 border-b pb-4">
+              <div className="w-48">
+                <label htmlFor="status-filter" className="sr-only">
+                  Filter units by status
+                </label>
+                <Select id="status-filter" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}>
+                  <option value="all">All statuses</option>
+                  {STATUS_VALUES.map((status) => (
+                    <option key={status} value={status}>
+                      {STATUS_LABELS[status]}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <p className="text-sm text-muted-foreground" role="status">
+                {pluralize(visibleUnits.length, "unit")}
+              </p>
+            </div>
+
+            {visibleUnits.length === 0 ? (
+              <p className="py-6">No units have this status.</p>
+            ) : (
+              <ul className="mt-4 grid gap-3">
+                {visibleUnits.map((unit) => (
+                  <UnitCard
+                    key={unit.id}
+                    unit={unit}
+                    // One unit is open at a time: opening another closes the first.
+                    open={openUnitId === unit.id}
+                    onToggle={() => setOpenUnitId(openUnitId === unit.id ? null : unit.id)}
+                    onRecordPayment={(fee) => {
+                      setMessage(null);
+                      setPaymentTarget({ fee, unitLabel: unit.label });
+                    }}
+                  />
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <PaymentDialog target={paymentTarget} today={property.as_of} onClose={() => setPaymentTarget(null)} onSaved={handlePaymentSaved} />
+          <AddUnitDialog propertyId={addUnitOpen ? property.id : null} onClose={() => setAddUnitOpen(false)} onAdded={(unit) => handleUnitAdded(unit.id, unit.label)} />
         </>
       )}
-
-      <PaymentDialog target={paymentTarget} onClose={() => setPaymentTarget(null)} onSaved={handlePaymentSaved} />
     </div>
   );
 }

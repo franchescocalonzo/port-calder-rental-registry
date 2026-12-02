@@ -8,5 +8,5 @@ export const STATUS_LABELS: Record<FeeStatus, string> = {
   overdue: "Overdue",
 };
 
-/** The statuses in the order the filter lists them. */
+/** The statuses in the order the filter lists them. Units and properties use the same four words as fees. */
 export const STATUS_VALUES: FeeStatus[] = ["paid", "partly_paid", "unpaid", "overdue"];

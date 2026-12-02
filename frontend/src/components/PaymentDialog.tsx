@@ -20,7 +20,7 @@ export interface PaymentTarget {
 
 const FIELD_ORDER = ["amount", "received_on", "method", "reference"] as const;
 const FIELD_LABELS: Record<(typeof FIELD_ORDER)[number], string> = {
-  amount: "Amount",
+  amount: "Payment amount",
   received_on: "Date received",
   method: "Payment method",
   reference: "Reference",
@@ -29,17 +29,18 @@ const FIELD_LABELS: Record<(typeof FIELD_ORDER)[number], string> = {
 interface PaymentDialogProps {
   /** The fee being paid, or null when the dialog is closed. */
   target: PaymentTarget | null;
+  /** Today's date in the office time zone (from the server). It prefills the date and is the latest date allowed. */
+  today: string;
   onClose: () => void;
   /** Called after the server saved the payment. */
   onSaved: () => void;
 }
 
-/** The "Record payment" dialog for one fee. */
-export function PaymentDialog({ target, onClose, onSaved }: PaymentDialogProps) {
-  const title = target ? `Record payment: unit ${target.unitLabel}, ${target.fee.year}` : "Record payment";
+/** The "Record payment" modal for one annual fee. */
+export function PaymentDialog({ target, today, onClose, onSaved }: PaymentDialogProps) {
   return (
-    <Dialog open={target !== null} onClose={onClose} title={title}>
-      {target && <PaymentForm key={target.fee.id} fee={target.fee} onCancel={onClose} onSaved={onSaved} />}
+    <Dialog open={target !== null} onClose={onClose} title="Record payment">
+      {target && <PaymentForm key={target.fee.id} target={target} today={today} onCancel={onClose} onSaved={onSaved} />}
     </Dialog>
   );
 }
@@ -50,14 +51,16 @@ function firstMessageOf(errors: FieldErrors, fieldName: string): string | undefi
 }
 
 interface PaymentFormProps {
-  fee: Fee;
+  target: PaymentTarget;
+  today: string;
   onCancel: () => void;
   onSaved: () => void;
 }
 
 /** The form. The Zod schema checks the format first, then the server checks everything and answers with field errors. */
-function PaymentForm({ fee, onCancel, onSaved }: PaymentFormProps) {
-  const [values, setValues] = useState({ amount: "", received_on: "", method: "", reference: "" });
+function PaymentForm({ target, today, onCancel, onSaved }: PaymentFormProps) {
+  const { fee, unitLabel } = target;
+  const [values, setValues] = useState({ amount: "", received_on: today, method: "", reference: "" });
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -73,6 +76,12 @@ function PaymentForm({ fee, onCancel, onSaved }: PaymentFormProps) {
   /** Updates one field and keeps the other values. */
   function setValue(name: keyof typeof values, value: string) {
     setValues((previous) => ({ ...previous, [name]: value }));
+  }
+
+  /** Puts the whole remaining balance in the amount field and returns the focus to it. The balance is copied as text, never calculated. */
+  function fillFullBalance() {
+    setValue("amount", fee.balance);
+    document.getElementById("payment-amount")?.focus();
   }
 
   /** Sends the payment, or shows what is wrong beside the right fields. */
@@ -109,6 +118,16 @@ function PaymentForm({ fee, onCancel, onSaved }: PaymentFormProps) {
 
   return (
     <form onSubmit={handleSubmit} noValidate className="grid gap-4">
+      <div className="rounded-lg border bg-muted/40 p-4">
+        <p className="font-semibold">
+          Unit {unitLabel} &middot; {fee.year} Fee
+        </p>
+        <div className="mt-1 flex items-baseline justify-between gap-3">
+          <span className="text-sm text-muted-foreground">Remaining balance</span>
+          <span className="text-lg font-semibold">{formatMoney(fee.balance)}</span>
+        </div>
+      </div>
+
       {(problemFields.length > 0 || formError) && (
         <Alert tone="error">
           <p className="font-medium">Please fix the following:</p>
@@ -123,15 +142,35 @@ function PaymentForm({ fee, onCancel, onSaved }: PaymentFormProps) {
         </Alert>
       )}
 
-      <Field id="payment-amount" label="Amount" error={firstMessageOf(errors, "amount")} hint={`Balance due: ${formatMoney(fee.balance)}`}>
+      <Field id="payment-amount" label="Payment amount" error={firstMessageOf(errors, "amount")}>
         {(control) => (
-          <Input {...control} value={values.amount} onChange={(event) => setValue("amount", event.target.value)} inputMode="decimal" autoComplete="off" />
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true">
+                $
+              </span>
+              <Input
+                {...control}
+                data-autofocus
+                className="pl-7"
+                value={values.amount}
+                onChange={(event) => setValue("amount", event.target.value)}
+                inputMode="decimal"
+                placeholder="0.00"
+                autoComplete="off"
+              />
+            </div>
+            {/* One click fills in the whole remaining balance. It is still a normal, editable amount. */}
+            <Button variant="outline" aria-label={`Pay the full balance, ${formatMoney(fee.balance)}`} onClick={() => fillFullBalance()}>
+              Full amount
+            </Button>
+          </div>
         )}
       </Field>
 
       <Field id="payment-received_on" label="Date received" error={firstMessageOf(errors, "received_on")}>
         {(control) => (
-          <Input {...control} type="date" value={values.received_on} onChange={(event) => setValue("received_on", event.target.value)} />
+          <Input {...control} type="date" max={today} value={values.received_on} onChange={(event) => setValue("received_on", event.target.value)} />
         )}
       </Field>
 
@@ -148,13 +187,19 @@ function PaymentForm({ fee, onCancel, onSaved }: PaymentFormProps) {
         )}
       </Field>
 
-      <Field id="payment-reference" label="Reference" optional hint="For example a check number." error={firstMessageOf(errors, "reference")}>
+      <Field id="payment-reference" label="Reference" optional error={firstMessageOf(errors, "reference")}>
         {(control) => (
-          <Input {...control} value={values.reference} onChange={(event) => setValue("reference", event.target.value)} autoComplete="off" />
+          <Input
+            {...control}
+            value={values.reference}
+            onChange={(event) => setValue("reference", event.target.value)}
+            placeholder="Enter reference"
+            autoComplete="off"
+          />
         )}
       </Field>
 
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
         <Button variant="outline" onClick={onCancel}>
           Cancel
         </Button>
