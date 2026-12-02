@@ -28,13 +28,13 @@ If something has to be cut, the order is in [DESIGN.md](../DESIGN.md) section 10
 
 Goal: a Django project that starts safely, logs in one format, and answers errors in one shape.
 
-- [ ] 1.1 Create `backend/` with Django, `config/` settings, and the `registry` app. Settings read everything from environment variables. `DJANGO_DEBUG` defaults to off. `USE_TZ = True`, time zone from `REGISTRY_TIME_ZONE` (default `America/New_York`, named only in settings). JSON renderer only. No Django admin.
-- [ ] 1.2 `requirements.txt` with pinned versions (section 4).
-- [ ] 1.3 Models and migrations: Property, Unit, Fee, FeeBalance, Payment, with the constraints in [BACKEND.md](BACKEND.md) section 3.
-- [ ] 1.4 `logs.py` (`log_event()` and the `key=value` formatter) and `middleware.py` (request id, `X-Request-ID` header, one `request` line per request).
-- [ ] 1.5 `exceptions.py` (`ServiceValidationError` and the one error handler) so every error has the standard shape.
-- [ ] 1.6 `checks.py` (unsafe production settings stop the app) and the `GET /api/health/` endpoint.
-- [ ] 1.7 CORS settings (`django-cors-headers`, expose `X-Request-ID`).
+- [x] 1.1 Create `backend/` with Django, `config/` settings, and the `registry` app. Settings read everything from environment variables. `DJANGO_DEBUG` defaults to off. `USE_TZ = True`, time zone from `REGISTRY_TIME_ZONE` (default `America/New_York`, named only in settings). JSON renderer only. No Django admin.
+- [x] 1.2 `requirements.txt` with pinned versions (section 4).
+- [x] 1.3 Models and migrations: Property, Unit, Fee, FeeBalance, Payment, with the constraints in [BACKEND.md](BACKEND.md) section 3.
+- [x] 1.4 `logs.py` (`log_event()` and the `key=value` formatter) and `middleware.py` (request id, `X-Request-ID` header, one `request` line per request).
+- [x] 1.5 `exceptions.py` (`ServiceValidationError` and the one error handler) so every error has the standard shape.
+- [x] 1.6 `checks.py` (unsafe production settings stop the app) and the `GET /api/health/` endpoint.
+- [x] 1.7 CORS settings (`django-cors-headers`, expose `X-Request-ID`).
 
 Done when: `manage.py check` passes, migrations apply on PostgreSQL, `/api/health/` returns `{"status": "ok"}`, and a bad URL returns the standard `404` body with a request id.
 

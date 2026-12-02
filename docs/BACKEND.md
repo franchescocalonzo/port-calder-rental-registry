@@ -411,7 +411,7 @@ When `DJANGO_DEBUG` is off, `registry/checks.py` (registered as Django system ch
 - `REGISTRY_TODAY` is set
 - `DEMO_STAFF_PASSWORD` is still the local default from `.env.example`
 
-Whatever `DJANGO_DEBUG` is, an invalid `REGISTRY_TIME_ZONE` (not a real IANA name) also stops startup, and the startup log line shows the zone in use.
+Whatever `DJANGO_DEBUG` is, an invalid `REGISTRY_TIME_ZONE` (not a real IANA name) stops startup: Django refuses it while loading settings ("Incorrect timezone setting"). A `REGISTRY_TODAY` that is not a `YYYY-MM-DD` date is also an error. The startup log line shows the zone in use.
 
 Production security settings are set so that `python manage.py check --deploy` reports no warnings: `SECURE_PROXY_SSL_HEADER` (the host terminates HTTPS), `SECURE_SSL_REDIRECT` with the health path exempt, HSTS, secure cookie flags, and `X_FRAME_OPTIONS`.
 
@@ -446,7 +446,7 @@ time=2026-12-02T14:05:00Z level=INFO process=payment event=recorded request_id=r
 | `request_id` | The id from the API response (`req_...`), or `-` outside a request (commands) |
 | `user` | Username of the signed-in user, or `-` |
 
-After these come the extra fields for that process.
+After these come the extra fields for that process. Lines written by libraries (Django, gunicorn) use `process=system` with a `message` field. A successful health check is not logged at all, neither as a `health` line nor as a `request` line.
 
 **Processes and events**
 
