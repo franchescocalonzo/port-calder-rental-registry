@@ -5,6 +5,13 @@ docs/EXAM_REQUIREMENTS.md
 .DS_Store
 ~$*
 
+# Python and Node build output
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+dist/
+
 # Local Claude Code settings
 .claude/settings.local.json
 
