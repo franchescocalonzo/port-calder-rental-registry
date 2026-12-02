@@ -1,0 +1,116 @@
+{
+  "exported_on": "2026-11-20",
+  "properties": [
+    {
+      "id": "P1",
+      "address": "120 Oak Street",
+      "units": [
+        {
+          "label": "1A",
+          "fees": [
+            {"year": 2026, "amount": "250.00", "due_date": "2026-07-01"},
+            {"year": 2027, "amount": "262.00", "due_date": "2027-07-01"}
+          ]
+        },
+        {
+          "label": "1B",
+          "fees": [
+            {"year": 2026, "amount": "250.00", "due_date": "2026-07-01"},
+            {"year": 2027, "amount": "262.00", "due_date": "2027-07-01"}
+          ]
+        },
+        {
+          "label": "2A",
+          "fees": [
+            {"year": 2026, "amount": "250.00", "due_date": "2026-07-01"},
+            {"year": 2027, "amount": "262.00", "due_date": "2027-07-01"}
+          ]
+        },
+        {
+          "label": "2B",
+          "fees": [
+            {"year": 2026, "amount": "250.00", "due_date": "2026-07-01"},
+            {"year": 2027, "amount": "262.00", "due_date": "2027-07-01"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P2",
+      "address": "48 Harbor View Road",
+      "units": [
+        {
+          "label": "A",
+          "fees": [
+            {"year": 2026, "amount": "250.00", "due_date": "2026-07-01"},
+            {"year": 2027, "amount": "262.00", "due_date": "2027-07-01"}
+          ]
+        },
+        {
+          "label": "B",
+          "fees": [
+            {"year": 2026, "amount": "250.00", "due_date": "2026-07-01"},
+            {"year": 2027, "amount": "262.00", "due_date": "2027-07-01"}
+          ]
+        },
+        {
+          "label": "C",
+          "fees": [
+            {"year": 2027, "amount": "262.00", "due_date": "2027-07-01"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P3",
+      "address": "7 Calder Mill Lane",
+      "units": [
+        {
+          "label": "101",
+          "fees": [
+            {"year": 2026, "amount": "250.00", "due_date": "2026-07-01"},
+            {"year": 2027, "amount": "262.00", "due_date": "2027-07-01"}
+          ]
+        },
+        {
+          "label": "102",
+          "fees": [
+            {"year": 2026, "amount": "250.00", "due_date": "2026-07-01"},
+            {"year": 2027, "amount": "262.00", "due_date": "2027-07-01"}
+          ]
+        },
+        {
+          "label": "201",
+          "fees": [
+            {"year": 2026, "amount": "250.00", "due_date": "2026-07-01"},
+            {"year": 2027, "amount": "262.00", "due_date": "2027-07-01"}
+          ]
+        },
+        {
+          "label": "202",
+          "fees": [
+            {"year": 2026, "amount": "250.00", "due_date": "2026-07-01"},
+            {"year": 2027, "amount": "262.00", "due_date": "2027-07-01"}
+          ]
+        }
+      ]
+    }
+  ],
+  "payments": [
+    {"property": "P1", "unit": "1A", "year": 2026, "amount": "250.00", "received_on": "2026-03-02", "method": "check", "reference": "1043"},
+    {"property": "P1", "unit": "1A", "year": 2027, "amount": "262.00", "received_on": "2026-11-02", "method": "check", "reference": "1187"},
+    {"property": "P1", "unit": "1B", "year": 2026, "amount": "30.04", "received_on": "2026-04-15", "method": "cash", "reference": null},
+    {"property": "P1", "unit": "1B", "year": 2026, "amount": "70.07", "received_on": "2026-06-20", "method": "card", "reference": null},
+    {"property": "P1", "unit": "1B", "year": 2026, "amount": "149.89", "received_on": "2026-08-14", "method": "check", "reference": "2210"},
+    {"property": "P1", "unit": "2B", "year": 2026, "amount": "250.00", "received_on": "2026-06-30", "method": "card", "reference": null},
+    {"property": "P1", "unit": "2B", "year": 2027, "amount": "100.00", "received_on": "2026-11-10", "method": "check", "reference": "1201"},
+    {"property": "P2", "unit": "A", "year": 2026, "amount": "125.00", "received_on": "2026-07-15", "method": "check", "reference": "3301"},
+    {"property": "P2", "unit": "B", "year": 2026, "amount": "250.00", "received_on": "2026-05-01", "method": "cash", "reference": null},
+    {"property": "P2", "unit": "C", "year": 2027, "amount": "131.00", "received_on": "2026-11-05", "method": "card", "reference": null},
+    {"property": "P3", "unit": "101", "year": 2026, "amount": "125.00", "received_on": "2026-02-01", "method": "check", "reference": "4410"},
+    {"property": "P3", "unit": "101", "year": 2026, "amount": "125.00", "received_on": "2026-08-01", "method": "check", "reference": "4472"},
+    {"property": "P3", "unit": "102", "year": 2026, "amount": "250.00", "received_on": "2026-06-01", "method": "check", "reference": "4415"},
+    {"property": "P3", "unit": "102", "year": 2027, "amount": "262.00", "received_on": "2026-11-16", "method": "check", "reference": "4530"},
+    {"property": "P3", "unit": "201", "year": 2026, "amount": "250.00", "received_on": "2026-07-01", "method": "card", "reference": null}
+  ]
+}

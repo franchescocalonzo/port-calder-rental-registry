@@ -1,0 +1,14 @@
+# Personal notes, not part of the submission
+docs/EXAM_REQUIREMENTS.md
+
+# macOS and Word leftovers
+.DS_Store
+~$*
+
+# Local Claude Code settings
+.claude/settings.local.json
+
+# Secrets and local environment files (.env.example is committed)
+.env
+.env.*
+!.env.example
