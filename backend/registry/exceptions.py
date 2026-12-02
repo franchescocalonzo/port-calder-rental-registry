@@ -23,7 +23,8 @@ NOT_AUTHENTICATED_MESSAGE = "Sign in to continue."
 PERMISSION_DENIED_MESSAGE = "You do not have permission to do this."
 NOT_FOUND_MESSAGE = "The requested item was not found."
 METHOD_NOT_ALLOWED_MESSAGE = "This method is not allowed here."
-THROTTLED_MESSAGE = "Too many attempts. Please wait a moment and try again."
+PAYLOAD_TOO_LARGE_MESSAGE = "The file is larger than 1 MB."
+THROTTLED_MESSAGE ="Too many attempts. Please wait a moment and try again."
 SERVER_ERROR_MESSAGE = "Something went wrong on our side. Please try again."
 
 ErrorDescription = namedtuple("ErrorDescription", "status code message fields")
@@ -36,6 +37,25 @@ class ServiceValidationError(Exception):
         super().__init__(message)
         self.fields = fields
         self.message = message
+
+
+class RecordNotFound(Exception):
+    """Raised by services when the fee, property or other record asked for does not exist."""
+
+
+class PayloadTooLarge(Exception):
+    """Raised by services when an uploaded file is bigger than the allowed size."""
+
+
+# Errors we expect and map to a normal response. Anything else is a bug and gets logged.
+EXPECTED_EXCEPTIONS = (
+    drf_exceptions.APIException,
+    Http404,
+    PermissionDenied,
+    ServiceValidationError,
+    RecordNotFound,
+    PayloadTooLarge,
+)
 
 
 def error_body(code, message, fields=None):
@@ -74,8 +94,10 @@ def describe_exception(exc):
         return ErrorDescription(401, "not_authenticated", NOT_AUTHENTICATED_MESSAGE, None)
     if isinstance(exc, (drf_exceptions.PermissionDenied, PermissionDenied)):
         return ErrorDescription(403, "permission_denied", PERMISSION_DENIED_MESSAGE, None)
-    if isinstance(exc, (drf_exceptions.NotFound, Http404)):
+    if isinstance(exc, (drf_exceptions.NotFound, Http404, RecordNotFound)):
         return ErrorDescription(404, "not_found", NOT_FOUND_MESSAGE, None)
+    if isinstance(exc, PayloadTooLarge):
+        return ErrorDescription(413, "payload_too_large", PAYLOAD_TOO_LARGE_MESSAGE, None)
     if isinstance(exc, drf_exceptions.MethodNotAllowed):
         return ErrorDescription(405, "method_not_allowed", METHOD_NOT_ALLOWED_MESSAGE, None)
     if isinstance(exc, drf_exceptions.Throttled):
@@ -101,7 +123,7 @@ def log_special_cases(exc, context):
     request_path = context["request"].path
     if isinstance(exc, drf_exceptions.Throttled):
         log_event("auth", "throttled", logging.WARNING, reason="rate_limit", path=request_path)
-    elif not isinstance(exc, (drf_exceptions.APIException, Http404, PermissionDenied, ServiceValidationError)):
+    elif not isinstance(exc, EXPECTED_EXCEPTIONS):
         log_event(
             "error",
             "unhandled",
