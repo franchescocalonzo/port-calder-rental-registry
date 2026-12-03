@@ -310,10 +310,10 @@ This is the contract between the frontend and [BACKEND.md](BACKEND.md). Every fi
 
 ## 7. Configuration and deployment
 
-- `VITE_API_URL`: backend base URL, set at build time. Local: `http://localhost:8000`. Production: set in the Vercel dashboard.
-- Local dev origin is `http://localhost:5173`. The backend must allow it through CORS ([BACKEND.md](BACKEND.md)).
+- `VITE_API_URL`: backend base URL, set at build time. Local with Docker Compose: `http://localhost:54800`. Production: set in the Vercel dashboard.
+- Local dev origin with Docker Compose is `http://localhost:54173`. The backend must allow it through CORS ([BACKEND.md](BACKEND.md)).
 - **Vercel:** project root is `frontend/`. `vercel.json` rewrites every route to `index.html`.
-- **Docker Compose:** the `frontend` service runs the Vite dev server on port 5173 ([DESIGN.md](../DESIGN.md)).
+- **Docker Compose:** the `frontend` service runs the Vite dev server on port 5173 inside the container, published as 54173 ([DESIGN.md](../DESIGN.md)).
 - CI runs the type check and the production build, which also guards the Vercel build.
 
 ## 9. Improvements after the first build

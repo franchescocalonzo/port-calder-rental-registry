@@ -4,6 +4,6 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  // Fixed port, so the backend CORS setting (http://localhost:5173) always matches.
+  // Fixed port inside the container. Docker Compose publishes it on your computer as 54173, which the backend CORS setting allows.
   server: { port: 5173, strictPort: true },
 });

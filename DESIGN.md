@@ -95,12 +95,13 @@ All configuration comes from environment variables. `.env.example` is committed.
 | `SEED_FILE_PATH` | backend | Where the seed command reads the registry file (default `seed/registry.json`) |
 | `REGISTRY_TIME_ZONE` | backend | The office's IANA time zone (default `America/New_York`, assumed until confirmed). Decides when a fee becomes overdue. |
 | `POSTGRES_SSLMODE` | backend | `require` for a hosted database, unset locally |
+| `FRONTEND_HOST_PORT`, `BACKEND_HOST_PORT` | compose | Where the app (default `54173`) and the API (default `54800`) appear on the reviewer's computer. Unusual on purpose, so they never clash with anything already running. |
 | `POSTGRES_HOST_PORT` | compose | The port a database client uses on the reviewer's computer. Default `54329` on `127.0.0.1`, so it never clashes with a Postgres already running on `5432`. |
 | `PORT` | backend | Set by the host. The server binds to it (default 8000). |
 | `LOG_LEVEL` | backend | Minimum log level (default `INFO`) |
 | `VITE_API_URL` | frontend | Backend base URL (build-time) |
 
-CORS: local development allows `http://localhost:5173`. Production allows only the Vercel frontend origin. No wildcard.
+CORS: local development allows `http://localhost:54173`. Production allows only the Vercel frontend origin. No wildcard.
 
 ## 7. Docker and CI
 
@@ -110,7 +111,7 @@ CORS: local development allows `http://localhost:5173`. Production allows only t
 |---|---|
 | `db` | Official `postgres` image (multi-arch), named volume, `pg_isready` healthcheck |
 | `backend` | Built from `backend/Dockerfile` with the repository root as the build context (python slim, multi-arch; the seed file is copied into the image). Startup order: safety checks first (stops on a bad configuration), wait for `db`, `migrate`, `seed_registry`, `seed_demo_users`, then the server on `$PORT` (default 8000). Details in [BACKEND.md](docs/BACKEND.md) 6.1. |
-| `frontend` | Built from `frontend/Dockerfile`. Runs the Vite dev server on port 5173 with `VITE_API_URL` pointing at the backend. |
+| `frontend` | Built from `frontend/Dockerfile`. Runs the Vite dev server (port 5173 inside the container, 54173 on your computer) with `VITE_API_URL` pointing at the backend (54800 on your computer). |
 
 `docker compose up` is the only command needed. The compose file doesn't depend on any hosting provider.
 

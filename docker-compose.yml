@@ -3,6 +3,10 @@
 # Every value has a working default. Copy .env.example to .env to change them.
 name: port-calder-rental-registry
 
+# The ports below are on your computer, and are unusual on purpose so they don't clash with anything you
+# already run: app 54173, API 54800, database 54329. Change them in .env (FRONTEND_HOST_PORT,
+# BACKEND_HOST_PORT, POSTGRES_HOST_PORT).
+
 services:
   db:
     image: postgres:16
@@ -34,7 +38,7 @@ services:
       DJANGO_DEBUG: ${DJANGO_DEBUG:-true}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-}
       DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:${FRONTEND_HOST_PORT:-54173}}
       REGISTRY_TIME_ZONE: ${REGISTRY_TIME_ZONE:-America/New_York}
       REGISTRY_TODAY: ${REGISTRY_TODAY:-}
       DEMO_STAFF_PASSWORD: ${DEMO_STAFF_PASSWORD:-1234}
@@ -45,16 +49,16 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-registry}
       POSTGRES_SSLMODE: ${POSTGRES_SSLMODE:-}
     ports:
-      - "8000:8000"
+      - "${BACKEND_HOST_PORT:-54800}:8000"
 
   frontend:
     build: ./frontend
     depends_on:
       - backend
     environment:
-      VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:${BACKEND_HOST_PORT:-54800}}
     ports:
-      - "5173:5173"
+      - "${FRONTEND_HOST_PORT:-54173}:5173"
 
 volumes:
   pgdata:

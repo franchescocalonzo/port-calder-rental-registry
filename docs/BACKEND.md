@@ -505,7 +505,7 @@ All settings come from environment variables (no secrets in code). The full tabl
 
 - `DJANGO_SECRET_KEY`, `DJANGO_DEBUG` (**defaults to false**, so forgetting it fails safe), `DJANGO_ALLOWED_HOSTS`
 - Database: `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_SSLMODE` (separate variables, no extra package; set `require` for a hosted database)
-- `CORS_ALLOWED_ORIGINS`: `http://localhost:5173` locally, only the Vercel origin in production, no wildcard. Cookies and credentials are not used. The `X-Request-ID` response header is exposed (`CORS_EXPOSE_HEADERS`) so browser code can read it.
+- `CORS_ALLOWED_ORIGINS`: `http://localhost:54173` locally with Docker Compose, only the Vercel origin in production, no wildcard. Cookies and credentials are not used. The `X-Request-ID` response header is exposed (`CORS_EXPOSE_HEADERS`) so browser code can read it.
 - `REGISTRY_TIME_ZONE`: the office's IANA time zone (default `America/New_York`, assumed until the office confirms its own)
 - `REGISTRY_TODAY`: optional fixed date for tests and demos. A separate override from the time zone, and not allowed in production.
 - `DEMO_STAFF_PASSWORD`: password for the seeded demo users (`user1`, `user2`)
