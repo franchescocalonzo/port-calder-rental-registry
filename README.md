@@ -20,6 +20,7 @@ Staff can see what each property and unit owes, track fee statuses, record payme
 | Registry management | Add properties and units, including their annual fees. |
 | Import | Upload registry data from a JSON file using the provided import page. |
 | Access and security | Staff sign-in, sign-out, login throttling, and field-level validation messages. |
+| Accessibility | Labelled fields, full keyboard use, errors and confirmations announced to screen readers, and status always shown as text. |
 | Activity tracking | Track important actions and identify who recorded each payment. |
 
 ## Production Demo
@@ -155,6 +156,19 @@ A successful import displays counts. If validation fails, the page shows the pro
 The add forms start with the usual fees that are still ahead. You can edit, add, or remove fee rows. If a due date is already in the past, the form warns you and the fee starts with an **Overdue** status.
 
 ---
+
+## Accessibility
+
+The brief's accessibility basics are implemented:
+
+- **Labels:** every form field has a label. Required fields are marked, and each error message is tied to its field, so a screen reader reads it with the field.
+- **Errors are announced:** when a form is invalid, a summary alert lists the problems and the focus moves to the first field with one. This covers errors found in the browser and errors returned by the server. Confirmations, filter counts, and rows added or removed in the add forms are announced as status messages.
+- **Keyboard:** everything works without a mouse. Dialogs keep the focus inside them, Escape closes them and returns the focus to the button that opened them, and there is a "Skip to main content" link. After moving to another page, the focus goes to the page heading. After a save, it goes to the confirmation message.
+- **Status as text:** a fee's status is always written in words (Paid, Partly paid, Unpaid, Overdue), never shown by color alone. The text colors measure at least 4.5:1 contrast.
+
+**How I checked it.** I reviewed the forms and their messages with Claude Code, fixed the gaps it found, then ran 95 automated checks in real Chrome across every screen: sign in, add property, add unit, record payment, import, page not found and the phone layout. They read the browser's accessibility tree (each field's name, description, invalid and required state), where the focus lands, which alerts and status messages appear, the keyboard focus trap, and the contrast of the rendered text.
+
+**What I did not test.** I ran out of time to test with VoiceOver or any real screen reader. So I can confirm that the right information is exposed to assistive technology, but not exactly how a screen reader speaks it. The things I would listen for first are an alert and a focus change happening at the same moment, and whether the confirmation after a save is read.
 
 ## Optional Requirements Checklist
 
