@@ -4,10 +4,12 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, type FieldErrors } from "../api/request";
 import { useAuth } from "../auth/AuthContext";
 import { FormErrorSummary } from "../components/FormErrorSummary";
+import { WakingUpNotice } from "../components/LoadingNotice";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Field } from "../components/ui/Field";
 import { Input } from "../components/ui/Input";
+import { Spinner } from "../components/ui/Spinner";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { loginSchema } from "../schemas/login";
 import { parseForm } from "../schemas/parseForm";
@@ -102,8 +104,10 @@ export function LoginPage() {
             )}
           </Field>
           <Button type="submit" disabled={submitting}>
+            {submitting && <Spinner />}
             {submitting ? "Signing in..." : "Sign in"}
           </Button>
+          <WakingUpNotice active={submitting} />
         </form>
       </Card>
     </main>

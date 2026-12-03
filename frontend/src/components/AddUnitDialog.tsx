@@ -8,7 +8,9 @@ import { unitSchema } from "../schemas/property";
 import type { AddedUnit } from "../types/api";
 import { FeeScheduleFields, feeFieldId } from "./FeeScheduleFields";
 import { Alert } from "./ui/Alert";
+import { WakingUpNotice } from "./LoadingNotice";
 import { Button } from "./ui/Button";
+import { Spinner } from "./ui/Spinner";
 import { Dialog } from "./ui/Dialog";
 import { Field } from "./ui/Field";
 import { Input } from "./ui/Input";
@@ -105,11 +107,14 @@ function AddUnitForm({ propertyId, onCancel, onAdded }: AddUnitFormProps) {
         loading={feesLoading}
         loadFailed={loadFailed}
       />
+      <WakingUpNotice active={submitting} />
+
       <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
         <Button variant="outline" onClick={onCancel}>
           Cancel
         </Button>
         <Button type="submit" disabled={submitting || feesLoading}>
+          {submitting && <Spinner />}
           {submitting ? "Adding..." : "Add unit"}
         </Button>
       </div>

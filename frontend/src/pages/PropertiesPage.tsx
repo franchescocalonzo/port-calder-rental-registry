@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { listProperties } from "../api/endpoints";
 import { AddPropertyDialog } from "../components/AddPropertyDialog";
 import { ErrorNotice } from "../components/ErrorNotice";
+import { LoadingNotice } from "../components/LoadingNotice";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { ChevronRightIcon, PlusCircleIcon, SearchIcon } from "../components/ui/icons";
@@ -94,11 +95,7 @@ export function PropertiesPage() {
           <ErrorNotice error={error} />
         </div>
       )}
-      {loading && !data && (
-        <p role="status" className="py-6">
-          Loading properties...
-        </p>
-      )}
+      {loading && !data && <LoadingNotice label="Loading properties" />}
       {data && data.results.length === 0 && (
         <p role="status" className="py-6">
           No properties match your search.

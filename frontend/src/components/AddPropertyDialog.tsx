@@ -9,7 +9,9 @@ import { parseForm } from "../schemas/parseForm";
 import type { PropertySummary } from "../types/api";
 import { FeeScheduleFields, feeFieldId } from "./FeeScheduleFields";
 import { Alert } from "./ui/Alert";
+import { WakingUpNotice } from "./LoadingNotice";
 import { Button } from "./ui/Button";
+import { Spinner } from "./ui/Spinner";
 import { Dialog } from "./ui/Dialog";
 import { Field } from "./ui/Field";
 import { Input } from "./ui/Input";
@@ -174,11 +176,14 @@ function AddPropertyForm({ onCancel, onCreated }: AddPropertyFormProps) {
         loadFailed={loadFailed}
       />
 
+      <WakingUpNotice active={submitting} />
+
       <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
         <Button variant="outline" onClick={onCancel}>
           Cancel
         </Button>
         <Button type="submit" disabled={submitting || feesLoading}>
+          {submitting && <Spinner />}
           {submitting ? "Creating..." : "Create property"}
         </Button>
       </div>

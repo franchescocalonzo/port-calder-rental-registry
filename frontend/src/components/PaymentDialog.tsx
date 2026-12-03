@@ -7,11 +7,13 @@ import { PAYMENT_METHODS } from "../lib/paymentMethods";
 import { paymentSchema } from "../schemas/payment";
 import { parseForm } from "../schemas/parseForm";
 import type { Fee } from "../types/api";
+import { WakingUpNotice } from "./LoadingNotice";
 import { Alert } from "./ui/Alert";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
 import { Field } from "./ui/Field";
 import { Input, Select } from "./ui/Input";
+import { Spinner } from "./ui/Spinner";
 
 export interface PaymentTarget {
   fee: Fee;
@@ -206,11 +208,14 @@ function PaymentForm({ target, today, onCancel, onSaved }: PaymentFormProps) {
         )}
       </Field>
 
+      <WakingUpNotice active={submitting} />
+
       <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
         <Button variant="outline" onClick={onCancel}>
           Cancel
         </Button>
         <Button type="submit" disabled={submitting}>
+          {submitting && <Spinner />}
           {submitting ? "Saving..." : "Save payment"}
         </Button>
       </div>

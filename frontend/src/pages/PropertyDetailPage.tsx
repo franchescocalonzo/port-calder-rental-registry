@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import { getProperty } from "../api/endpoints";
 import { AddUnitDialog } from "../components/AddUnitDialog";
 import { ErrorNotice } from "../components/ErrorNotice";
+import { LoadingNotice } from "../components/LoadingNotice";
 import { PaymentDialog, type PaymentTarget } from "../components/PaymentDialog";
 import { PropertyStatusPill } from "../components/StatusBadge";
 import { UnitCard } from "../components/UnitCard";
@@ -70,7 +71,7 @@ export function PropertyDetailPage() {
       </nav>
 
       {error && <ErrorNotice error={error} />}
-      {loading && !property && <p role="status">Loading property...</p>}
+      {loading && !property && <LoadingNotice label="Loading property" />}
 
       {property && (
         <>

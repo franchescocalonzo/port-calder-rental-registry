@@ -4,11 +4,13 @@ import { importRegistry } from "../api/endpoints";
 import { ApiError, type FieldErrors } from "../api/request";
 import { ImportGuide } from "../components/ImportGuide";
 import { FormErrorSummary } from "../components/FormErrorSummary";
+import { WakingUpNotice } from "../components/LoadingNotice";
 import { Alert } from "../components/ui/Alert";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Field } from "../components/ui/Field";
 import { Input } from "../components/ui/Input";
+import { Spinner } from "../components/ui/Spinner";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import type { ImportSummary } from "../types/api";
 
@@ -108,8 +110,10 @@ export function ImportPage() {
             )}
           </Field>
           <Button type="submit" disabled={uploading} className="w-full sm:w-fit">
+            {uploading && <Spinner />}
             {uploading ? "Uploading..." : "Upload"}
           </Button>
+          <WakingUpNotice active={uploading} />
         </form>
       </Card>
 

@@ -4,6 +4,7 @@ import type { FieldErrors } from "../api/request";
 import { useFocusTarget } from "../hooks/useFocusTarget";
 import { cn } from "../lib/cn";
 import type { FeeRowValues } from "../schemas/fees";
+import { LoadingNotice } from "./LoadingNotice";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
 import { Input } from "./ui/Input";
@@ -71,7 +72,7 @@ export function FeeScheduleFields({ idPrefix, appliesTo, rows, onChange, errors,
         {announcement}
       </p>
       {errors.fees && <p className="text-sm font-medium text-destructive">{errors.fees[0]}</p>}
-      {loading && <p role="status" className="text-sm text-muted-foreground">Loading the usual fees...</p>}
+      {loading && <LoadingNotice label="Loading the usual fees" compact />}
       {loadFailed && <p className="text-sm text-muted-foreground">The usual fees could not be loaded. Add the fee rows yourself.</p>}
       {!loading && rows.length === 0 && <p className="text-sm text-muted-foreground">No fees. The unit will be created without annual fees.</p>}
 
