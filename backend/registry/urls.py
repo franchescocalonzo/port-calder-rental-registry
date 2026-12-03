@@ -11,6 +11,7 @@ urlpatterns = [
     path("properties/", views.PropertyListView.as_view(), name="property-list"),
     path("properties/<int:property_id>/", views.PropertyDetailView.as_view(), name="property-detail"),
     path("properties/<int:property_id>/units/", views.PropertyUnitsView.as_view(), name="property-units"),
+    path("fee-schedule/", views.FeeScheduleView.as_view(), name="fee-schedule"),
     path("fees/<int:fee_id>/payments/", views.FeePaymentView.as_view(), name="fee-payments"),
     path("import/", views.ImportView.as_view(), name="import"),
 ]

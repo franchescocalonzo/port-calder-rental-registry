@@ -315,3 +315,16 @@ This is the contract between the frontend and [BACKEND.md](BACKEND.md). Every fi
 - **Vercel:** project root is `frontend/`. `vercel.json` rewrites every route to `index.html`.
 - **Docker Compose:** the `frontend` service runs the Vite dev server on port 5173 ([DESIGN.md](../DESIGN.md)).
 - CI runs the type check and the production build, which also guards the Vercel build.
+
+## 9. Improvements after the first build
+
+Changes made after the first version of the code was generated, based on feedback from using it. The sections above describe the first build.
+
+### 9.1 Fee schedule in the add forms
+
+- **Add property** and **Add unit** each have a **Fee schedule** section: one row per fee (year, amount, due date), with **Add fee** and a remove button on each row. A property's fees apply to every unit in the form.
+- The rows start pre-filled with the default fees (`GET /api/fee-schedule/`: the years still ahead). Staff can edit, add or remove rows. Removing every row creates the unit without fees. The submit button waits until the defaults have loaded.
+- A row whose due date is before today (office date, from the same endpoint) shows "This due date has passed, so this fee will show as Overdue right away." It is still allowed, for late registrations.
+- Format checks run in the browser first (`schemas/fees.ts`: 4-digit year, amount with up to 2 decimals above zero, a date, no repeated year). The server stays the authority, and its errors (`fees[0].amount`) show under the right row.
+- After saving, the property page (or the new unit, opened) shows the configured fees as Unpaid with the full amount as the balance.
+- Shared parts: `components/FeeScheduleFields.tsx`, `hooks/useFeeRows.ts`, `schemas/fees.ts`.

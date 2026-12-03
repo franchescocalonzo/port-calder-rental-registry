@@ -2,9 +2,11 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { addUnit } from "../api/endpoints";
 import { ApiError, type FieldErrors } from "../api/request";
+import { useFeeRows } from "../hooks/useFeeRows";
 import { parseForm } from "../schemas/parseForm";
 import { unitSchema } from "../schemas/property";
 import type { AddedUnit } from "../types/api";
+import { FeeScheduleFields, feeFieldId } from "./FeeScheduleFields";
 import { Alert } from "./ui/Alert";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
@@ -19,7 +21,7 @@ interface AddUnitDialogProps {
   onAdded: (unit: AddedUnit) => void;
 }
 
-/** The "Add unit" modal: one label. The server gives the unit the registry's usual annual fees. */
+/** The "Add unit" modal: one label and the fee schedule of the unit (pre-filled with the usual fees still ahead). */
 export function AddUnitDialog({ propertyId, onClose, onAdded }: AddUnitDialogProps) {
   return (
     <Dialog open={propertyId !== null} onClose={onClose} title="Add unit">
@@ -34,18 +36,18 @@ interface AddUnitFormProps {
   onAdded: (unit: AddedUnit) => void;
 }
 
-/** The form with its single field. */
+/** The form: the unit label and the fee rows. */
 function AddUnitForm({ propertyId, onCancel, onAdded }: AddUnitFormProps) {
   const [label, setLabel] = useState("");
+  const { rows: feeRows, setRows: setFeeRows, asOf, loading: feesLoading, loadFailed } = useFeeRows();
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // When the label has an error, move the focus back to it.
+  // When a field has an error, move the focus to the first one: the label, then the fee rows.
   useEffect(() => {
-    if (errors.label) {
-      document.getElementById("add-unit-label")?.focus();
-    }
+    document.getElementById(findFirstInvalidFieldId(errors, feeRows.length) ?? "")?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [errors]);
 
   /** Checks the label, then asks the server to add the unit. */
@@ -53,7 +55,7 @@ function AddUnitForm({ propertyId, onCancel, onAdded }: AddUnitFormProps) {
     event.preventDefault();
     setFormError(null);
 
-    const parsed = parseForm(unitSchema, { label });
+    const parsed = parseForm(unitSchema, { label, fees: feeRows });
     if (!parsed.ok) {
       setErrors(parsed.errors);
       return;
@@ -62,7 +64,7 @@ function AddUnitForm({ propertyId, onCancel, onAdded }: AddUnitFormProps) {
     setErrors({});
     setSubmitting(true);
     try {
-      onAdded(await addUnit(propertyId, parsed.data.label));
+      onAdded(await addUnit(propertyId, parsed.data.label, parsed.data.fees));
     } catch (error) {
       if (error instanceof ApiError) {
         setErrors(error.fields);
@@ -75,27 +77,69 @@ function AddUnitForm({ propertyId, onCancel, onAdded }: AddUnitFormProps) {
     }
   }
 
+  const problems = Object.entries(errors).map(([name, messages]) => `${describeField(name)}: ${messages[0]}`);
+
   return (
     <form onSubmit={handleSubmit} noValidate className="grid gap-4">
-      {(errors.label || formError) && (
+      {(problems.length > 0 || formError) && (
         <Alert tone="error">
           <p className="font-medium">Please fix the following:</p>
           <ul className="mt-1 list-disc pl-5">
-            <li>{formError ?? `Unit label: ${errors.label?.[0]}`}</li>
+            {formError && <li>{formError}</li>}
+            {problems.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
           </ul>
         </Alert>
       )}
       <Field id="add-unit-label" label="Unit label" hint="For example 1A or 101." error={errors.label?.[0]}>
         {(control) => <Input {...control} data-autofocus value={label} onChange={(event) => setLabel(event.target.value)} autoComplete="off" />}
       </Field>
+      <FeeScheduleFields
+        idPrefix="add-unit"
+        appliesTo="this unit"
+        rows={feeRows}
+        onChange={setFeeRows}
+        errors={errors}
+        asOf={asOf}
+        loading={feesLoading}
+        loadFailed={loadFailed}
+      />
       <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
         <Button variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" disabled={submitting || feesLoading}>
           {submitting ? "Adding..." : "Add unit"}
         </Button>
       </div>
     </form>
   );
+}
+
+/** The id of the first field with an error: the label, then the fee rows from the top. */
+function findFirstInvalidFieldId(errors: FieldErrors, feeCount: number): string | null {
+  if (errors.label) {
+    return "add-unit-label";
+  }
+  for (let index = 0; index < feeCount; index++) {
+    for (const field of ["year", "amount", "due_date"] as const) {
+      if (errors[`fees[${index}].${field}`]) {
+        return feeFieldId("add-unit", index, field);
+      }
+    }
+  }
+  return null;
+}
+
+/** A readable name for an error key such as label or fees[0].amount. */
+function describeField(name: string): string {
+  if (name === "label") {
+    return "Unit label";
+  }
+  const feeMatch = /^fees\[(\d+)\]\.(year|amount|due_date)$/.exec(name);
+  if (feeMatch) {
+    return `Fee ${Number(feeMatch[1]) + 1} ${feeMatch[2] === "due_date" ? "due date" : feeMatch[2]}`;
+  }
+  return name === "fees" ? "Fees" : "Form";
 }

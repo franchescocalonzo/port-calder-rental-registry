@@ -1,4 +1,4 @@
-import type { AddedUnit, ImportSummary, LoginResult, PaymentInput, PropertyDetail, PropertyList, PropertySummary } from "../types/api";
+import type { AddedUnit, FeeInput, FeeSchedule, ImportSummary, LoginResult, PaymentInput, PropertyDetail, PropertyList, PropertySummary } from "../types/api";
 import { request } from "./request";
 
 /** Exchanges a username and password for a token. */
@@ -34,12 +34,17 @@ export function importRegistry(file: File): Promise<ImportSummary> {
   return request<ImportSummary>("/api/import/", { method: "POST", formData });
 }
 
-/** Adds a property with its units. The server gives each unit the registry's usual annual fees. */
-export function createProperty(address: string, units: string[]): Promise<PropertySummary> {
-  return request<PropertySummary>("/api/properties/", { method: "POST", json: { address, units } });
+/** The fees a new unit gets by default (years still ahead), used to pre-fill the add forms. */
+export function getFeeSchedule(signal?: AbortSignal): Promise<FeeSchedule> {
+  return request<FeeSchedule>("/api/fee-schedule/", { signal });
 }
 
-/** Adds one unit to a property. */
-export function addUnit(propertyId: number | string, label: string): Promise<AddedUnit> {
-  return request<AddedUnit>(`/api/properties/${encodeURIComponent(String(propertyId))}/units/`, { method: "POST", json: { label } });
+/** Adds a property with its units. Every unit gets the configured fee rows. */
+export function createProperty(address: string, units: string[], fees: FeeInput[]): Promise<PropertySummary> {
+  return request<PropertySummary>("/api/properties/", { method: "POST", json: { address, units, fees } });
+}
+
+/** Adds one unit to a property, with the configured fee rows. */
+export function addUnit(propertyId: number | string, label: string, fees: FeeInput[]): Promise<AddedUnit> {
+  return request<AddedUnit>(`/api/properties/${encodeURIComponent(String(propertyId))}/units/`, { method: "POST", json: { label, fees } });
 }

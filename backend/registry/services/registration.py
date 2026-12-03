@@ -3,6 +3,9 @@
 A new unit is charged the annual fees that are still ahead: for each fee year the registry
 charges, it gets a fee with that year's usual amount and due date, unless that due date has
 already passed. A unit registered today does not owe fees that were due before it existed here.
+
+Staff can instead send their own fee rows (year, amount, due date). Those are used exactly as given,
+even when a due date has already passed, because staff may be registering a late property on purpose.
 """
 import re
 from collections import namedtuple
@@ -15,7 +18,7 @@ from registry.logs import log_event
 from registry.models import Fee, FeeBalance, Property, Unit
 from registry.services.balances import current_date
 from registry.services.importing import MAX_ADDRESS_LENGTH, MAX_LABEL_LENGTH
-from registry.services.parsing import parse_text
+from registry.services.parsing import parse_amount, parse_iso_date, parse_text, parse_year
 
 PROPERTY_CODE_PATTERN = re.compile(r"^P(\d+)$")
 MAX_CREATE_ATTEMPTS = 3
@@ -43,6 +46,32 @@ def fee_schedule_for_new_unit(today):
     A fee due today is still ahead (it is not overdue until the day after).
     """
     return [template for template in current_fee_schedule() if template.due_date >= today]
+
+
+def validate_fee_rows(raw_fees):
+    """Checks the fee rows sent by staff. Returns (schedule, errors); errors are keyed fees[0].year, fees[0].amount..."""
+    if not isinstance(raw_fees, list):
+        return [], {"fees": ["Fees must be a list of rows."]}
+    schedule = []
+    errors = {}
+    seen_years = set()
+    for index, raw_row in enumerate(raw_fees):
+        if not isinstance(raw_row, dict):
+            errors[f"fees[{index}]"] = ["Each fee needs a year, an amount and a due date."]
+            continue
+        year, year_error = parse_year(raw_row.get("year"))
+        amount, amount_error = parse_amount(raw_row.get("amount"))
+        due_date, due_date_error = parse_iso_date(raw_row.get("due_date"))
+        # A year used twice is a mistake. The error sits on the second row, like the unit labels do.
+        if not year_error and year in seen_years:
+            year_error = "This year is used more than once."
+        for field, error in (("year", year_error), ("amount", amount_error), ("due_date", due_date_error)):
+            if error:
+                errors[f"fees[{index}].{field}"] = [error]
+        if not (year_error or amount_error or due_date_error):
+            seen_years.add(year)
+            schedule.append(FeeTemplate(year, amount, due_date))
+    return schedule, errors
 
 
 def create_fees_for_unit(unit, schedule):
@@ -82,8 +111,15 @@ def validate_unit_labels(raw_labels):
     return labels, errors
 
 
+def resolve_fee_schedule(data):
+    """The fees for new units: the rows staff sent, or the fees still ahead when none were sent. Returns (schedule, errors)."""
+    if "fees" not in data or data["fees"] is None:
+        return fee_schedule_for_new_unit(current_date()), {}
+    return validate_fee_rows(data["fees"])
+
+
 def validate_new_property(data):
-    """Checks the address and the unit labels of a new property. Returns (address, labels, errors)."""
+    """Checks the address, unit labels and fees of a new property. Returns (address, labels, schedule, errors)."""
     errors = {}
     address, address_error = parse_text(data.get("address"), "address", MAX_ADDRESS_LENGTH)
     if address_error:
@@ -92,18 +128,19 @@ def validate_new_property(data):
         errors["address"] = ["A property with this address already exists."]
     labels, unit_errors = validate_unit_labels(data.get("units"))
     errors.update(unit_errors)
-    return address, labels, errors
+    schedule, fee_errors = resolve_fee_schedule(data)
+    errors.update(fee_errors)
+    return address, labels, schedule, errors
 
 
 def register_property(data):
-    """Creates a property with its units and their fees, all-or-nothing. Returns the new property."""
+    """Creates a property with its units, giving every unit the same fees, all-or-nothing. Returns the new property."""
     # 1. Check the input first, so nothing is written when it is wrong.
-    address, labels, errors = validate_new_property(data)
+    address, labels, schedule, errors = validate_new_property(data)
     if errors:
         raise ServiceValidationError(errors)
 
-    # 2. Work out which fees each new unit gets: what the registry charges, minus years already due.
-    schedule = fee_schedule_for_new_unit(current_date())
+    # 2. The fees were resolved with the input: the rows staff configured, or the fees still ahead.
 
     # 3. Save the property, its units and their fees in one transaction. If another request
     #    took the same code at the same moment, try again with a fresh code.
@@ -134,14 +171,16 @@ def add_unit(property_id, data):
     except Property.DoesNotExist:
         raise RecordNotFound(f"Property {property_id} does not exist.")
 
+    # Every problem (label and fees) is reported at once.
     label, error = parse_text(data.get("label"), "unit label", MAX_LABEL_LENGTH)
-    if error:
-        raise ServiceValidationError({"label": [error]})
+    errors = {"label": [error]} if error else {}
     already_used = {"label": [f"Unit {label} already exists in this property."]}
-    if Unit.objects.filter(property=registry_property, label__iexact=label).exists():
-        raise ServiceValidationError(already_used)
-
-    schedule = fee_schedule_for_new_unit(current_date())
+    if not error and Unit.objects.filter(property=registry_property, label__iexact=label).exists():
+        errors = already_used
+    schedule, fee_errors = resolve_fee_schedule(data)
+    errors.update(fee_errors)
+    if errors:
+        raise ServiceValidationError(errors)
     try:
         with transaction.atomic():
             unit = Unit.objects.create(property=registry_property, label=label)

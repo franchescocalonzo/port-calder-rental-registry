@@ -2,9 +2,11 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { createProperty } from "../api/endpoints";
 import { ApiError, type FieldErrors } from "../api/request";
+import { useFeeRows } from "../hooks/useFeeRows";
 import { propertySchema } from "../schemas/property";
 import { parseForm } from "../schemas/parseForm";
 import type { PropertySummary } from "../types/api";
+import { FeeScheduleFields, feeFieldId } from "./FeeScheduleFields";
 import { Alert } from "./ui/Alert";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
@@ -19,7 +21,7 @@ interface AddPropertyDialogProps {
   onCreated: (property: PropertySummary) => void;
 }
 
-/** The "Add property" modal: an address and one or more units. */
+/** The "Add property" modal: an address, one or more units and the fee schedule every unit gets. */
 export function AddPropertyDialog({ open, onClose, onCreated }: AddPropertyDialogProps) {
   return (
     <Dialog open={open} onClose={onClose} title="Add property">
@@ -33,17 +35,18 @@ interface AddPropertyFormProps {
   onCreated: (property: PropertySummary) => void;
 }
 
-/** The form. It starts with one empty unit row; staff add or remove rows as needed. */
+/** The form. It starts with one empty unit row and the default fee rows; staff add or remove rows as needed. */
 function AddPropertyForm({ onCancel, onCreated }: AddPropertyFormProps) {
   const [address, setAddress] = useState("");
   const [unitLabels, setUnitLabels] = useState<string[]>([""]);
+  const { rows: feeRows, setRows: setFeeRows, asOf, loading: feesLoading, loadFailed } = useFeeRows();
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   // When errors appear, move the focus to the first field that has one.
   useEffect(() => {
-    const firstInvalidId = findFirstInvalidFieldId(errors, unitLabels.length);
+    const firstInvalidId = findFirstInvalidFieldId(errors, unitLabels.length, feeRows.length);
     if (firstInvalidId) {
       document.getElementById(firstInvalidId)?.focus();
     }
@@ -65,7 +68,7 @@ function AddPropertyForm({ onCancel, onCreated }: AddPropertyFormProps) {
     event.preventDefault();
     setFormError(null);
 
-    const parsed = parseForm(propertySchema, { address, units: unitLabels });
+    const parsed = parseForm(propertySchema, { address, units: unitLabels, fees: feeRows });
     if (!parsed.ok) {
       setErrors(parsed.errors);
       return;
@@ -74,7 +77,7 @@ function AddPropertyForm({ onCancel, onCreated }: AddPropertyFormProps) {
     setErrors({});
     setSubmitting(true);
     try {
-      onCreated(await createProperty(parsed.data.address, parsed.data.units));
+      onCreated(await createProperty(parsed.data.address, parsed.data.units, parsed.data.fees));
     } catch (error) {
       if (error instanceof ApiError) {
         setErrors(error.fields);
@@ -144,11 +147,22 @@ function AddPropertyForm({ onCancel, onCreated }: AddPropertyFormProps) {
         </ul>
       </div>
 
+      <FeeScheduleFields
+        idPrefix="add-property"
+        appliesTo="every unit of this property"
+        rows={feeRows}
+        onChange={setFeeRows}
+        errors={errors}
+        asOf={asOf}
+        loading={feesLoading}
+        loadFailed={loadFailed}
+      />
+
       <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
         <Button variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" disabled={submitting || feesLoading}>
           {submitting ? "Creating..." : "Create property"}
         </Button>
       </div>
@@ -156,14 +170,21 @@ function AddPropertyForm({ onCancel, onCreated }: AddPropertyFormProps) {
   );
 }
 
-/** The id of the first field with an error: the address first, then the unit rows from the top. */
-function findFirstInvalidFieldId(errors: FieldErrors, unitCount: number): string | null {
+/** The id of the first field with an error: the address first, then the unit rows, then the fee rows from the top. */
+function findFirstInvalidFieldId(errors: FieldErrors, unitCount: number, feeCount: number): string | null {
   if (errors.address) {
     return "add-property-address";
   }
   for (let index = 0; index < unitCount; index++) {
     if (errors[`units[${index}]`]) {
       return `add-property-unit-${index}`;
+    }
+  }
+  for (let index = 0; index < feeCount; index++) {
+    for (const field of ["year", "amount", "due_date"] as const) {
+      if (errors[`fees[${index}].${field}`]) {
+        return feeFieldId("add-property", index, field);
+      }
     }
   }
   return null;
@@ -177,6 +198,13 @@ function describeField(name: string): string {
   const match = /^units\[(\d+)\]$/.exec(name);
   if (match) {
     return `Unit ${Number(match[1]) + 1}`;
+  }
+  const feeMatch = /^fees\[(\d+)\]\.(year|amount|due_date)$/.exec(name);
+  if (feeMatch) {
+    return `Fee ${Number(feeMatch[1]) + 1} ${feeMatch[2] === "due_date" ? "due date" : feeMatch[2]}`;
+  }
+  if (name === "fees") {
+    return "Fees";
   }
   return name === "units" ? "Units" : "Form";
 }

@@ -62,6 +62,20 @@ export interface PropertyDetail {
   units: Unit[];
 }
 
+/** One fee row of the add-property and add-unit forms, and of the default schedule. */
+export interface FeeInput {
+  year: number;
+  amount: string;
+  due_date: string;
+}
+
+/** The fees a new unit gets by default, and today's date in the office time zone. */
+export interface FeeSchedule {
+  count: number;
+  as_of: string;
+  results: FeeInput[];
+}
+
 export interface AddedUnit {
   id: number;
   label: string;

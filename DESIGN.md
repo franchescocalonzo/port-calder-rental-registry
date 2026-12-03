@@ -170,6 +170,7 @@ CORS: local development allows `http://localhost:5173`. Production allows only t
 | Manual upload | Same file format and same service as the startup seed | One set of rules, less code |
 | Adding properties and units | Staff enter only an address and unit labels (`POST /api/properties/`, `POST /api/properties/{id}/units/`). The property code (P1, P2...) is generated. | Matches the design mockups, and keeps the code scheme out of the form |
 | Fees for new units | A new unit gets, for each fee year in the registry, that year's usual amount and due date (the most common pair), but only when that due date is today or later. Fees already due are not charged. An empty registry gives no fees. | A new property must not start with an overdue balance for a year that was over before it existed. Deriving the schedule from existing data needs no extra setting. |
+| Table names | Standard SQL names: `properties`, `units`, `fees`, `fee_balances`, `payments` (set with `db_table`, applied by a migration that only renames). Django's own tables keep their names. | Easy to read and query. The exact names and sample queries are in docs/BACKEND.md section 3.1. |
 | Unit and property status | Only the four statuses from the brief: paid, partly paid, unpaid, overdue. The server works out a unit's (and a property's) status from its fees: overdue if any is overdue, paid if nothing is owed, partly paid if something is paid and something is owed, unpaid if nothing is paid. No fees: no status. | One vocabulary everywhere (fees, units, properties, filter). "Outstanding" only names the amount owed. The frontend never adds up money. |
 | Theme and layout | Light theme for now, following the design mockups: property rows, one panel per unit (one open at a time) with a fee breakdown and an inline payment history, and modals for payment, add property and add unit | The mockups are the reference. Colors are tokens, so a dark theme is a later change. |
 | Currency display | Two-decimal numbers with a `$` prefix in the UI | The brief doesn't name a currency |
@@ -196,3 +197,11 @@ The full required and optional list is in the brief: [materials/README.md](mater
 - **Fee generation:** a yearly job (or admin action) creates next year's fees per unit, idempotently.
 - **Data entry:** bulk import for the existing spreadsheets, with a dry-run report before committing.
 - **Compliance:** retention policy for payment records, and privacy review for owner contact data if it is added later.
+
+## 12. Improvements after the first build
+
+Changes made after the first version of the code was generated, from using it. The sections above describe the first build.
+
+| Change | Decision |
+|---|---|
+| **Fees configured when adding a property or unit** | Staff can set the year, amount and due date of the fees. Left alone, the default still charges only the fees still ahead. A past due date is allowed when typed on purpose (late registration): that fee starts Overdue and counts in the outstanding and overdue balances. The form warns before saving. See `docs/BACKEND.md` 9.1 and `docs/FRONTEND.md` 9.1. |

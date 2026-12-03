@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { feeRowsSchema } from "./fees";
+
 /** Same limits as the server (docs/BACKEND.md 4.8). The server stays the authority. */
 export const MAX_ADDRESS_LENGTH = 200;
 export const MAX_UNIT_LABEL_LENGTH = 20;
@@ -15,6 +17,7 @@ export const propertySchema = z
   .object({
     address: z.string().trim().min(1, "Enter the address.").max(MAX_ADDRESS_LENGTH, `The address can be at most ${MAX_ADDRESS_LENGTH} characters.`),
     units: z.array(unitLabel).min(1, "Add at least one unit."),
+    fees: feeRowsSchema,
   })
   .superRefine((value, context) => {
     // The same label twice in the list is a mistake. The error sits on the second one, like the server does.
@@ -29,4 +32,4 @@ export const propertySchema = z
   });
 
 /** Format checks for the add-unit form. */
-export const unitSchema = z.object({ label: unitLabel });
+export const unitSchema = z.object({ label: unitLabel, fees: feeRowsSchema });

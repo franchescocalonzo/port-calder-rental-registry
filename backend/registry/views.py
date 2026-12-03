@@ -31,7 +31,7 @@ from registry.services.balances import annotate_property_totals, current_date, l
 from registry.services.importing import MAX_UPLOAD_BYTES, import_registry, parse_registry_json
 from registry.services.payments import record_payment
 from registry.services.properties import get_property_detail
-from registry.services.registration import add_unit, register_property
+from registry.services.registration import add_unit, fee_schedule_for_new_unit, register_property
 
 MAX_SEARCH_LENGTH = 100
 # A little room for the multipart envelope around a file of MAX_UPLOAD_BYTES.
@@ -146,7 +146,7 @@ class PropertyListView(APIView):
         return Response({"count": len(results), "results": results})
 
     def post(self, request):
-        """Adds a property with its units and their fees. Returns 201 with the new list row."""
+        """Adds a property with its units and their fees (optional "fees" rows). Returns 201 with the new list row."""
         new_property = register_property(require_json_object(request.data))
         row = annotate_property_totals(Property.objects.filter(pk=new_property.pk), current_date()).get()
         return Response(PropertyListSerializer(row).data, status=201)
@@ -159,6 +159,19 @@ class PropertyUnitsView(APIView):
         """Returns 201 with the new unit and how many fees it was given."""
         unit, fees_created = add_unit(property_id, require_json_object(request.data))
         return Response({"id": unit.id, "label": unit.label, "fees_created": fees_created}, status=201)
+
+
+class FeeScheduleView(APIView):
+    """The fees a new unit gets by default, used to pre-fill the fee rows of the add forms."""
+
+    def get(self, request):
+        """Returns {count, as_of, results}: each row's year, amount and due_date (only years still ahead) and today's office date."""
+        today = current_date()
+        schedule = fee_schedule_for_new_unit(today)
+        results = [
+            {"year": row.year, "amount": f"{row.amount:.2f}", "due_date": row.due_date.isoformat()} for row in schedule
+        ]
+        return Response({"count": len(results), "as_of": today.isoformat(), "results": results})
 
 
 class PropertyDetailView(APIView):

@@ -67,13 +67,13 @@ Property 1───* Unit 1───* Fee 1───* Payment *───1 User (
                           └── 1───1 FeeBalance
 ```
 
-| Model | Fields | Constraints |
+| Model (table) | Fields | Constraints |
 |---|---|---|
-| Property | `code` (e.g. "P1", from seed), `address` | `code` unique, `address` unique |
-| Unit | `property` (FK), `label` | unique (`property`, `label`) |
-| Fee | `unit` (FK), `year`, `amount` Decimal(10,2), `due_date` (date) | unique (`unit`, `year`); `amount` > 0 |
-| FeeBalance | `fee` (one-to-one, primary key), `amount_paid` Decimal(10,2) default 0, `updated_at` | `amount_paid` >= 0 |
-| Payment | `fee` (FK, `PROTECT`), `amount` Decimal(10,2), `received_on` (date), `method` (check, cash, card), `reference` (blank allowed), `created_at` (timestamp), `created_by` (FK to the Django `User`, nullable, `PROTECT`) | `amount` > 0 |
+| Property (`properties`) | `code` (e.g. "P1", from seed), `address` | `code` unique, `address` unique |
+| Unit (`units`) | `property` (FK), `label` | unique (`property`, `label`) |
+| Fee (`fees`) | `unit` (FK), `year`, `amount` Decimal(10,2), `due_date` (date) | unique (`unit`, `year`); `amount` > 0 |
+| FeeBalance (`fee_balances`) | `fee` (one-to-one, primary key), `amount_paid` Decimal(10,2) default 0, `updated_at` | `amount_paid` >= 0 |
+| Payment (`payments`) | `fee` (FK, `PROTECT`), `amount` Decimal(10,2), `received_on` (date), `method` (check, cash, card), `reference` (blank allowed), `created_at` (timestamp), `created_by` (FK to the Django `User`, nullable, `PROTECT`) | `amount` > 0 |
 
 Notes:
 
@@ -85,6 +85,62 @@ Notes:
 - `Payment.created_by` stores the user id of whoever entered the payment. It is set by the server from the signed-in user, never from the request body. It is null only for payments loaded by the startup seed. `PROTECT` stops a user who entered payments from being deleted.
 - `method` uses Django `TextChoices`. Models define `Meta.ordering` and `__str__`. Migrations are committed.
 - Foreign keys and the unique constraints give the indexes the queries need.
+
+### 3.1 Table names and how to query the database
+
+The names in the model table above are the **model** names (the Python classes). The **tables** in PostgreSQL have standard SQL names: plural and `snake_case`. They are set with `db_table` on each model and applied by migration `0002_standard_table_names`.
+
+| Model | Table | Columns |
+|---|---|---|
+| Property | `properties` | `id`, `code`, `address` |
+| Unit | `units` | `id`, `property_id` (to `properties.id`), `label` |
+| Fee | `fees` | `id`, `unit_id` (to `units.id`), `year`, `amount`, `due_date` |
+| FeeBalance | `fee_balances` | `fee_id` (primary key, to `fees.id`), `amount_paid`, `updated_at` |
+| Payment | `payments` | `id`, `fee_id` (to `fees.id`), `amount`, `received_on`, `method`, `reference`, `created_at`, `created_by_id` (to `auth_user.id`, can be null) |
+| User (from Django) | `auth_user` | `id`, `username`, and Django's own columns |
+| Token (from Django) | `authtoken_token` | `key`, `user_id` (to `auth_user.id`), `created` |
+
+Django's own tables (`auth_user`, `authtoken_token`, `django_migrations`...) keep their names. A foreign key column is named `<field>_id`, which is Django's usual convention.
+
+**Who recorded a payment** is `payments.created_by_id`, joined to `auth_user.username`. It is empty for payments loaded by the startup seed. `payments.created_at` is when it was saved.
+
+Open a SQL prompt (the app must be running):
+
+```
+docker compose exec db psql -U registry -d registry
+```
+
+Useful queries:
+
+```sql
+-- Properties with their unit count
+select p.code, p.address, count(u.id) as units
+from properties p left join units u on u.property_id = p.id
+group by p.id order by p.id;
+
+-- Every fee: amount, paid, balance
+select p.code, u.label, f.year, f.amount, b.amount_paid, f.amount - b.amount_paid as balance, f.due_date
+from fees f
+join units u on u.id = f.unit_id
+join properties p on p.id = u.property_id
+join fee_balances b on b.fee_id = f.id
+order by p.code, u.label, f.year;
+
+-- Payments, newest first, with who recorded each one
+select pay.id, p.code, u.label, f.year, pay.amount, pay.received_on, pay.method, pay.reference,
+       usr.username as recorded_by, pay.created_at
+from payments pay
+join fees f on f.id = pay.fee_id
+join units u on u.id = f.unit_id
+join properties p on p.id = u.property_id
+left join auth_user usr on usr.id = pay.created_by_id
+order by pay.id desc;
+
+-- Check that the running balances match the payments (no rows means they agree)
+select f.id as fee_id
+from fees f join fee_balances b on b.fee_id = f.id
+where b.amount_paid <> coalesce((select sum(amount) from payments where fee_id = f.id), 0);
+```
 
 ## 4. Business logic
 
@@ -578,3 +634,27 @@ Django test runner against PostgreSQL. No tests are added beyond what the exam a
 | Search | `?search=` matches addresses case-insensitively. |
 | Add property and unit | A new property gets the next code, its units and only the usual fees still ahead (on the pinned date that is 2027 at 262.00, due 1 July 2027; the 2026 fee is not charged), with zero paid and nothing overdue. Bad input gets a message per field and saves nothing. A used address (any case), a repeated or too long label, and an empty units list are refused. A new unit is refused when its label exists in that property (any case). The usual fee ignores one odd fee. A fee due today is charged and one due yesterday is not. An empty registry gives no fees. Unit totals and statuses and `as_of` appear in the detail. |
 | Import | Seed loads to the expected counts. Second run creates nothing new. A bad row saves nothing (atomic). Conflicting fee amount is rejected. |
+
+## 9. Improvements after the first build
+
+Changes made after the first version of the code was generated, based on feedback from using it. The sections above describe the first build. This section says where it changed.
+
+### 9.1 Staff configure the fees when adding a property or a unit
+
+**Why.** The first build chose the fees itself (section 4.8): only the usual fees still ahead. That is the right default, but staff had no way to register a late property that really owes 2026, or to charge a different amount.
+
+**What changed.** `POST /api/properties/` and `POST /api/properties/{id}/units/` accept an optional `fees` list:
+
+```json
+{ "address": "9 New Road", "units": ["1A", "1B"], "fees": [{ "year": 2027, "amount": "1500.00", "due_date": "2027-07-01" }] }
+```
+
+- **`fees` missing:** the default from 4.8 applies (the usual fees still ahead). Existing callers behave as before.
+- **`fees` present:** exactly those rows are created, for **every** unit of a new property, or for the one new unit. `"fees": []` means no fees.
+- **Past due dates are allowed** when staff type them. A fee whose due date has passed starts as **overdue**, so its full amount counts in the outstanding balance and in the overdue balance. The form warns about this before saving. The automatic default still never adds past fees.
+- **Validation** (same helpers as payments and the import): year is a whole number from 1900 to 2200, amount is above zero with at most 2 decimals, due date is a valid `YYYY-MM-DD`, and a year can't appear twice. Errors are keyed `fees[0].year`, `fees[0].amount` and `fees[0].due_date`, and they are all reported at once with the label and address errors.
+- **No new tables.** Each fee uses the existing `fees` table, with its zero `fee_balances` row. It is one transaction, so a failure saves nothing.
+
+**New endpoint: `GET /api/fee-schedule/`.** Returns `{ "count": 1, "as_of": "2026-12-02", "results": [{ "year": 2027, "amount": "262.00", "due_date": "2027-07-01" }] }`, the fees a new unit gets by default (years still ahead) and today's office date. The add forms use it to pre-fill their fee rows and to warn about past dates.
+
+**Not covered yet:** automated tests for this change. It was checked by hand against the running API.
