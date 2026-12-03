@@ -121,9 +121,11 @@ The first run builds the images and takes a few minutes. It starts the database,
 
 | What | Where |
 |---|---|
-| App | http://localhost:5173 |
-| API | http://localhost:8000/api/ |
-| Health check | http://localhost:8000/api/health/ |
+| App | http://localhost:54173 |
+| API | http://localhost:54800/api/ |
+| Health check | http://localhost:54800/api/health/ |
+
+The ports (app 54173, API 54800, database 54329) are unusual on purpose, so they never clash with anything you already run. To change them, copy `.env.example` to `.env` and edit them there.
 
 **Local demo accounts:** `user1` and `user2`, password `1234`.
 
