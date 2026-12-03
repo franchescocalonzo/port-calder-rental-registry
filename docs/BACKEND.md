@@ -657,4 +657,4 @@ Changes made after the first version of the code was generated, based on feedbac
 
 **New endpoint: `GET /api/fee-schedule/`.** Returns `{ "count": 1, "as_of": "2026-12-02", "results": [{ "year": 2027, "amount": "262.00", "due_date": "2027-07-01" }] }`, the fees a new unit gets by default (years still ahead) and today's office date. The add forms use it to pre-fill their fee rows and to warn about past dates.
 
-**Not covered yet:** automated tests for this change. It was checked by hand against the running API.
+**Tests:** `tests/test_registration.py` covers configured fees for a new property and a new unit (applied to every unit, several years, a past due date starting overdue, an empty list, bad rows reported together with nothing saved, the default when `fees` is missing) and the `fee-schedule` endpoint. `tests/test_api.py` checks that the endpoint needs a token.

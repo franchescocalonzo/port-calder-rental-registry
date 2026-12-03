@@ -26,6 +26,7 @@ PROTECTED_ENDPOINTS = [
     ("get", "/api/properties/1/"),
     ("post", "/api/properties/"),
     ("post", "/api/properties/1/units/"),
+    ("get", "/api/fee-schedule/"),
     ("post", "/api/fees/1/payments/"),
     ("post", "/api/import/"),
     ("get", "/api/auth/me/"),
