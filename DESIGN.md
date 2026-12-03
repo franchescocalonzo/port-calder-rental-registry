@@ -95,6 +95,7 @@ All configuration comes from environment variables. `.env.example` is committed.
 | `SEED_FILE_PATH` | backend | Where the seed command reads the registry file (default `seed/registry.json`) |
 | `REGISTRY_TIME_ZONE` | backend | The office's IANA time zone (default `America/New_York`, assumed until confirmed). Decides when a fee becomes overdue. |
 | `POSTGRES_SSLMODE` | backend | `require` for a hosted database, unset locally |
+| `POSTGRES_HOST_PORT` | compose | The port a database client uses on the reviewer's computer. Default `54329` on `127.0.0.1`, so it never clashes with a Postgres already running on `5432`. |
 | `PORT` | backend | Set by the host. The server binds to it (default 8000). |
 | `LOG_LEVEL` | backend | Minimum log level (default `INFO`) |
 | `VITE_API_URL` | frontend | Backend base URL (build-time) |

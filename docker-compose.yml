@@ -10,6 +10,11 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-registry}
       POSTGRES_USER: ${POSTGRES_USER:-registry}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-registry}
+    # Lets a database client (TablePlus, DBeaver, psql) connect from your computer.
+    # Only this computer can reach it (127.0.0.1). It uses an unusual port, not 5432, so it never clashes
+    # with a Postgres you already run. Change it with POSTGRES_HOST_PORT in .env.
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-54329}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
