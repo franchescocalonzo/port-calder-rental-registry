@@ -1,9 +1,13 @@
 import type { FieldErrors } from "../api/request";
+import { cn } from "../lib/cn";
 import type { FeeRowValues } from "../schemas/fees";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
 import { Input } from "./ui/Input";
 import { PlusIcon, TrashIcon } from "./ui/icons";
+
+/** The three columns of a fee row (year applicable, amount, due date), shared by the titles and the fields. */
+const ROW_COLUMNS = "sm:grid-cols-[8rem_1fr_1fr]";
 
 interface FeeScheduleFieldsProps {
   /** Starts every element id, so two forms on a page never share ids. */
@@ -24,7 +28,7 @@ export function feeFieldId(idPrefix: string, index: number, field: keyof FeeRowV
   return `${idPrefix}-fee-${index}-${field}`;
 }
 
-/** The "Fee schedule" section: one row per fee year (year, amount, due date) that is added to the new unit(s). */
+/** The "Annual fees" section: one row per fee year (year applicable, amount, due date) that is added to the new unit(s). */
 export function FeeScheduleFields({ idPrefix, appliesTo, rows, onChange, errors, asOf, loading, loadFailed }: FeeScheduleFieldsProps) {
   /** Changes one field of one row. */
   function changeRow(index: number, field: keyof FeeRowValues, value: string) {
@@ -35,7 +39,7 @@ export function FeeScheduleFields({ idPrefix, appliesTo, rows, onChange, errors,
     <div className="grid gap-3 border-t pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="font-semibold">Fee schedule</h3>
+          <h3 className="font-semibold">Annual fees</h3>
           <p className="text-sm text-muted-foreground">These fees are added to {appliesTo}. Staff can change them.</p>
         </div>
         <Button variant="outline" onClick={() => onChange([...rows, { year: "", amount: "", due_date: "" }])}>
@@ -47,26 +51,47 @@ export function FeeScheduleFields({ idPrefix, appliesTo, rows, onChange, errors,
       {loadFailed && <p className="text-sm text-muted-foreground">The usual fees could not be loaded. Add the fee rows yourself.</p>}
       {!loading && rows.length === 0 && <p className="text-sm text-muted-foreground">No fees. The unit will be created without annual fees.</p>}
 
-      <ul aria-label="Fees" className="grid gap-3">
+      {rows.length > 0 && (
+        // Column titles for wider screens. On a phone each field shows its own title instead.
+        <div aria-hidden="true" className="hidden items-center gap-2 text-xs font-medium text-muted-foreground sm:flex">
+          <div className={cn("grid flex-1 gap-2", ROW_COLUMNS)}>
+            <span>Year applicable</span>
+            <span>Amount</span>
+            <span>Due date</span>
+          </div>
+          <span className="size-11 shrink-0" />
+        </div>
+      )}
+
+      <ul aria-label="Annual fees" className="grid gap-3">
         {rows.map((row, index) => {
           const pastDue = Boolean(asOf && row.due_date && row.due_date < asOf);
           return (
             <li key={index} className="grid gap-1">
               <div className="flex items-start gap-2">
-                <div className="grid flex-1 gap-2 sm:grid-cols-[6rem_1fr_1fr]">
-                  <Field id={feeFieldId(idPrefix, index, "year")} label={`Fee ${index + 1} year`} error={errors[`fees[${index}].year`]?.[0]} hideLabel>
+                <div className={cn("grid flex-1 gap-2", ROW_COLUMNS)}>
+                  <div className="grid gap-1">
+                    <span aria-hidden="true" className="text-xs font-medium text-muted-foreground sm:hidden">Year applicable</span>
+                    <Field id={feeFieldId(idPrefix, index, "year")} label={`Fee ${index + 1} year applicable`} error={errors[`fees[${index}].year`]?.[0]} hideLabel>
                     {(control) => (
                       <Input {...control} inputMode="numeric" placeholder="Year" value={row.year} onChange={(event) => changeRow(index, "year", event.target.value)} autoComplete="off" />
                     )}
                   </Field>
-                  <Field id={feeFieldId(idPrefix, index, "amount")} label={`Fee ${index + 1} amount`} error={errors[`fees[${index}].amount`]?.[0]} hideLabel>
+                  </div>
+                  <div className="grid gap-1">
+                    <span aria-hidden="true" className="text-xs font-medium text-muted-foreground sm:hidden">Amount</span>
+                    <Field id={feeFieldId(idPrefix, index, "amount")} label={`Fee ${index + 1} amount`} error={errors[`fees[${index}].amount`]?.[0]} hideLabel>
                     {(control) => (
                       <Input {...control} inputMode="decimal" placeholder="Amount, for example 250.00" value={row.amount} onChange={(event) => changeRow(index, "amount", event.target.value)} autoComplete="off" />
                     )}
                   </Field>
-                  <Field id={feeFieldId(idPrefix, index, "due_date")} label={`Fee ${index + 1} due date`} error={errors[`fees[${index}].due_date`]?.[0]} hideLabel>
+                  </div>
+                  <div className="grid gap-1">
+                    <span aria-hidden="true" className="text-xs font-medium text-muted-foreground sm:hidden">Due date</span>
+                    <Field id={feeFieldId(idPrefix, index, "due_date")} label={`Fee ${index + 1} due date`} error={errors[`fees[${index}].due_date`]?.[0]} hideLabel>
                     {(control) => <Input {...control} type="date" value={row.due_date} onChange={(event) => changeRow(index, "due_date", event.target.value)} />}
                   </Field>
+                  </div>
                 </div>
                 <Button variant="ghost" aria-label={`Remove fee ${index + 1}`} onClick={() => onChange(rows.filter((_row, position) => position !== index))}>
                   <TrashIcon />
