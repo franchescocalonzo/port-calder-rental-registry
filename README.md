@@ -1,233 +1,427 @@
 # Port Calder Rental Registry
 
-## 1. Application Overview
+An internal tool for the Port Calder Rental Housing Office for managing rental properties, units, annual registration fees, and payments.
 
-An internal tool for the Port Calder Rental Housing Office. Every rental unit is charged an annual registration fee. Staff use this app to:
+Staff can see what each property and unit owes, track fee statuses, record payments, and identify who entered each payment.
 
-- see what each property and unit owes,
-- see the status of every fee (**Paid**, **Partly paid**, **Unpaid**, **Overdue**),
-- record payments, with the server refusing bad input and showing the message beside the right field,
-- see who entered each payment.
+**Tech stack:** React, TypeScript, Vite, Tailwind CSS, Django, Django REST Framework, PostgreSQL, Docker Compose, and GitHub Actions.
 
-**Stack:** React + TypeScript + Vite + Tailwind, Django + Django REST Framework, PostgreSQL, Docker Compose, GitHub Actions. Hosted on Vercel (frontend), Render (backend) and Neon (database).
+**Deployment:** Vercel (frontend), Render (backend), and Neon (database).
 
-## 2. Scope: What to Expect
+---
 
-| Feature | What to Expect |
+## Features at a Glance
+
+| Area | Available functionality |
 |---|---|
-| Sign in | Username and password. Wrong details show an error. Too many tries are slowed down. |
-| Properties list | Each address with its unit count, outstanding balance and status. Search by address. |
-| Property details | One panel per unit with a status, the years it covers and its total outstanding balance. Filter units by status. |
-| Annual fee breakdown | Per year: due date, fee, paid, balance and status. |
-| Record payment | Amount, date received, method (check, cash or card) and an optional reference. The server rejects bad input and the balance updates right away. |
-| Payment history | Every payment of a unit with its date, year, method, reference and who recorded it. |
-| Add property / Add unit | Enter the units and the annual fees (year, amount, due date). A property's fees go to every unit in it. |
-| Import | Upload a JSON file in the seed format to add test data. All or nothing. The page has a short guide. |
-| Page not found | Any unknown address shows a page with a link back. |
+| Properties | Browse properties, search by address, and view unit counts and outstanding balances. |
+| Units and fees | View units under a property and each unit's annual fee breakdown. |
+| Payments | Record full or partial payments and view a unit's payment history. |
+| Registry management | Add properties and units, including their annual fees. |
+| Import | Upload registry data from a JSON file using the provided import page. |
+| Access and security | Staff sign-in, sign-out, login throttling, and field-level validation messages. |
+| Activity tracking | Track important actions and identify who recorded each payment. |
 
-## 3. Optional Requirements
+## Production Demo
+
+**Application:** [Open Port Calder Rental Registry](https://port-calder-registry-by-francesco.vercel.app)  
+**API health check:** [Check backend status](https://port-calder-registry-api.onrender.com/api/health/)
+
+The backend runs on a free plan and may sleep when idle. **The first request after inactivity can take about a minute.**
+
+### Demo accounts
+
+| Username | Password |
+|---|---|
+| `user1` | `Calder-Demo-2026` |
+| `user2` | `Calder-Demo-2026` |
+
+### Try the main payment workflow
+
+1. Open the application and sign in with either demo account.
+2. The initial list contains three seed properties: **120 Oak Street**, **48 Harbor View Road**, and **7 Calder Mill Lane**. Balances may change as people test the app, and additional properties may appear.
+3. Open a property showing **Overdue**, then open a unit that has an **Overdue** fee.
+4. Select **Record payment**, choose **Full amount**, and save.
+5. Confirm that the fee status changes to **Paid** and its outstanding balance decreases.
+6. Try entering `0` or an amount greater than the remaining balance. The form displays the validation message beside the relevant field.
+7. Open **View payment history** and confirm that the new payment appears with the account that recorded it (for example, `user1`).
+
+---
+
+## User Guide
+
+This section explains how to use the application after signing in.
+
+### 1. Sign in and sign out
+
+- Enter your username and password on the sign-in page, then select **Sign in**.
+- After a successful sign-in, the properties list opens.
+- To sign out, select **Sign out** in the sidebar. On a phone, open the menu first.
+
+Incorrect credentials display an error. Repeated attempts are throttled.
+
+### 2. Browse and search properties
+
+1. Open the properties list.
+2. Enter an address in **Search property address** to filter the list.
+3. Review each property's address, unit count, outstanding balance, and any overdue amount.
+
+An **Overdue** amount indicates that at least one fee has passed its due date and still has a balance.
+
+### 3. View a property's units
+
+1. Select a property from the list.
+2. Review the units displayed under that property.
+3. Use the status dropdown above the units to filter them.
+4. Select a unit to expand its details. Only one unit is expanded at a time.
+
+The unit panel shows its overall status, fee coverage years, and total outstanding balance.
+
+### 4. Understand annual registration fees
+
+The **Annual fee breakdown** shows each fee associated with a unit:
+
+| Field | Meaning |
+|---|---|
+| Year | Registration year the fee applies to. |
+| Due date | Date the fee is due. |
+| Fee | Total amount charged for that year. |
+| Paid | Total payments recorded against that fee. |
+| Balance | Amount still outstanding. |
+| Status | Current payment state of the fee. |
+
+Fee statuses mean:
+
+| Status | Meaning |
+|---|---|
+| **Paid** | The fee is fully paid. |
+| **Partly paid** | A payment has been made, but the fee is not fully paid and is not overdue. |
+| **Unpaid** | No payment has been made and the fee is not overdue. |
+| **Overdue** | The due date has passed and the fee is not fully paid. A fee due today becomes overdue the following day. |
+
+A unit or property shows one status for all of its fees: **Overdue** if any fee is overdue, **Paid** if nothing is owed, **Partly paid** if something has been paid and something is still owed, and **Unpaid** otherwise. For example, a unit with one paid fee and one unpaid fee shows **Partly paid**. Amounts are displayed in dollars.
+
+### 5. Record a payment
+
+1. Expand the relevant unit.
+2. Find the annual fee with an outstanding balance.
+3. Select **Record payment**.
+4. Enter the amount and received date.
+5. Choose a payment method: **Check**, **Cash**, or **Card**.
+6. Add a reference if needed.
+7. Save the payment.
+
+The application validates the submitted values. If the input is invalid, the relevant field displays an error. After a successful payment, the fee's paid amount, remaining balance, and status update.
+
+Payments are recorded against a specific annual fee. The application does not treat one payment as an automatic credit across multiple registration years.
+
+### 6. View payment history
+
+1. Expand a unit.
+2. Select **View payment history**.
+3. Review the payment date, registration year, method, reference, amount, and staff account that recorded each payment.
+
+The history combines the unit's payments across its annual fees.
+
+### 7. Add a unit
+
+1. Open the relevant property.
+2. Select the **+** button beside **Units**.
+3. Enter the unit label and configure its annual fees.
+4. Save the unit.
+
+The new unit opens with its configured fees. Fees with no payments start as **Unpaid**, unless their due dates have already passed.
+
+### 8. Add a property
+
+1. Open the properties list.
+2. Select **Add property**.
+3. Enter the property address, its units, and the annual fees.
+4. Save the property.
+
+The configured fees are applied to every unit included in the new property.
+
+### 9. Import registry data
+
+1. Open **Import**.
+2. Select a `.json` file in the registry seed format.
+3. Select **Upload**.
+4. Review the import result.
+
+A successful import displays counts. If validation fails, the page shows the problems and their locations. The import is all-or-nothing: no data is saved when the upload fails.
+
+### Annual fees on new units
+
+The add forms start with the usual fees that are still ahead. You can edit, add, or remove fee rows. If a due date is already in the past, the form warns you and the fee starts with an **Overdue** status.
+
+---
+
+## Optional Requirements Checklist
+
+The following items are optional in the take-home brief. The checklist indicates whether each one is included in this implementation.
 
 - [ ] Frontend test of the payment form
 - [x] Payment history for each unit on the property screen
-- [x] Deployed to a free hosting tier
+- [x] Deployment to a free hosting tier
 - [x] Filter units by status and search properties by address
 - [x] Staff sign-in
 - [x] Record who entered each payment and when
 - [x] Add a property and its units from the UI
 - [ ] Generate next year's fees for every unit
 
-Also added beyond the brief: a registry file upload page, and editable annual fees when adding a property or unit.
+**Additional functionality:** The application also includes a registry file upload page and editable annual fees when adding a property or unit.
 
-## 4. Production Testing
+---
 
-- **App:** https://port-calder-registry-by-francesco.vercel.app
-- **API health:** https://port-calder-registry-api.onrender.com/api/health/
+## API Reference
 
-The backend runs on a free plan and sleeps when idle. **The first request can take about a minute.**
+All endpoints use the `/api/` base path. Requests require the header `Authorization: Token <token>`, except for the health check and login endpoints.
 
-| Username | Password |
-|---|---|
-| user1 | Calder-Demo-2026 |
-| user2 | Calder-Demo-2026 |
-
-**Quick test**
-
-1. Open the app and sign in.
-2. The list starts with the 3 seed properties: 120 Oak Street, 48 Harbor View Road and 7 Calder Mill Lane. Balances change as people test, and other properties may appear.
-3. Open a property that shows **Overdue**, then open a unit with an **Overdue** fee.
-4. Click **Record payment**, then **Full amount**, then save. The fee turns **Paid** and the balance drops.
-5. Try to pay more than the balance, or enter `0`. The message shows beside the field.
-6. Click **View payment history**. Your payment shows "Recorded by user1".
-
-## 5. User Guide
-
-| To do this | Do this | You will see |
-|---|---|---|
-| Sign in | Enter a username and password, then **Sign in**. | The properties list. |
-| Sign out | Click **Sign out** in the sidebar (on a phone, open the menu first). | The sign-in page. |
-| Browse properties | Use the list. Type in **Search property address**. | Rows with address, units, outstanding balance and status. "Overdue $X" shows when something is past due. |
-| Open a property | Click a row. | Its units, each with a status and total outstanding. |
-| Filter units | Pick a status in the dropdown above the units. | Only units with that status. |
-| Inspect fees | Click a unit to open it. | **Annual fee breakdown**: year, due date, fee, paid, balance and status. Only one unit is open at a time. |
-| Understand statuses | See below. | |
-| Record a payment | Under a fee with a balance, click **Record payment**. Fill the form and save. | The balance and status update. A message says it was saved. |
-| View payment history | In an open unit, click **View payment history**. | Date, year, method, reference, amount and who recorded it. |
-| Add a unit | Click the **+** beside **Units**. Enter a label and the fees. | The new unit opens with its fees as Unpaid. |
-| Add a property | On the list, click **Add property**. Enter the address, units and fees. | The new property opens. Every unit has the fees you entered. |
-| Import test data | Open **Import**, pick a `.json` file, click **Upload**. | Counts on success, or every problem with its location. Nothing is saved on failure. |
-
-**Statuses**
-
-| Status | Meaning |
-|---|---|
-| Paid | The fee is fully paid. |
-| Partly paid | Something is paid, but not all, and it isn't past due. |
-| Unpaid | Nothing is paid, and it isn't past due. |
-| Overdue | The due date has passed and the fee isn't fully paid. A fee due today isn't overdue until tomorrow. |
-
-A unit or property shows its worst status. Money is shown in dollars.
-
-**Fees on new units:** the form starts with the usual fees that are still ahead. You can edit, add or remove rows. If you enter a due date that has already passed, the form warns you, and that fee starts as **Overdue**.
-
-## 6. Quick API Endpoints Reference
-
-All endpoints are under `/api/` and need the header `Authorization: Token <token>`, except health and login.
+### Health check
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | `/api/health/` | Checks that the app and database are up. No token needed. |
-| POST | `/api/auth/login/` | Exchanges a username and password for a token. |
-| POST | `/api/auth/logout/` | Ends the token. |
-| GET | `/api/auth/me/` | Returns the signed-in user. |
-| GET | `/api/properties/` | The properties list with unit count, balances and status. Optional `?search=` filters by address. |
-| POST | `/api/properties/` | Adds a property with its units and fees. |
-| GET | `/api/properties/{id}/` | One property with its units, fees, statuses and payment history. |
-| POST | `/api/properties/{id}/units/` | Adds a unit, with its fees, to a property. |
-| GET | `/api/fee-schedule/` | The default fees a new unit gets, used to pre-fill the add forms. |
-| POST | `/api/fees/{id}/payments/` | Records a payment on a fee. Returns the payment and the fee's new balance. |
-| POST | `/api/import/` | Uploads a registry JSON file (multipart, field `file`, up to 1 MB). |
+| `GET` | `/api/health/` | Checks whether the application and database are available. No token required. |
 
-Errors always look the same: `{ "error": { "code", "message", "request_id", "fields" } }`. Money is a string with two decimals, such as `"250.00"`.
+### Authentication
 
-## 7. Local Testing
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `POST` | `/api/auth/login/` | Exchanges a username and password for an authentication token. |
+| `POST` | `/api/auth/logout/` | Invalidates the current token. |
+| `GET` | `/api/auth/me/` | Returns the currently signed-in user. |
 
-**You need** Docker with Compose v2. Nothing else.
+### Properties and units
 
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/api/properties/` | Returns the property list, including unit counts, balances, and statuses. Supports the optional `?search=` query parameter to filter by address. |
+| `POST` | `/api/properties/` | Creates a property with its units and annual fees. |
+| `GET` | `/api/properties/{id}/` | Returns a property's details, units, fees, statuses, and payment history. |
+| `POST` | `/api/properties/{id}/units/` | Adds a unit and its annual fees to an existing property. |
+
+### Fees and payments
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/api/fee-schedule/` | Returns the default fees used to pre-fill the add-property and add-unit forms. |
+| `POST` | `/api/fees/{id}/payments/` | Records a payment against a specific fee and returns the payment details and updated fee balance. |
+
+### Import
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `POST` | `/api/import/` | Uploads a registry JSON file using multipart form data with the field name `file`. Maximum file size: 1 MB. |
+
+### API response notes
+
+Errors use a consistent response structure:
+
+```json
+{
+  "error": {
+    "code": "...",
+    "message": "...",
+    "request_id": "...",
+    "fields": {}
+  }
+}
 ```
+
+Money values are returned as strings with two decimal places, for example `"250.00"`.
+
+---
+
+## Local Development
+
+### Requirements
+
+- Docker
+- Docker Compose v2
+
+No separate frontend, backend, or PostgreSQL installation is required.
+
+### Start the application
+
+From the project root, run:
+
+```bash
 docker compose up
 ```
 
-The first run builds the images and takes a few minutes. It starts the database, applies the migrations, loads the seed data, creates the demo users, then starts the API and the UI.
+On the first run, Docker builds the images. The startup process launches the database, applies migrations, loads the seed data, creates the demo users, and starts the API and frontend.
 
-| What | Where |
+### Local application URLs
+
+| Service | URL | Description |
+|---|---|---|
+| Frontend | [http://localhost:54173](http://localhost:54173) | Open the application in your browser. |
+| Backend API | [http://localhost:54800/api/](http://localhost:54800/api/) | API base URL. |
+| API health check | [http://localhost:54800/api/health/](http://localhost:54800/api/health/) | Check backend and database availability. |
+
+The ports are intentionally non-default to avoid conflicts with other local services:
+
+- Frontend: `54173`
+- Backend: `54800`
+- PostgreSQL: `54329`
+
+To change them, copy `.env.example` to `.env` and set `FRONTEND_HOST_PORT`, `BACKEND_HOST_PORT` or `POSTGRES_HOST_PORT`. If you change the frontend or backend port, also update `CORS_ALLOWED_ORIGINS` (the frontend URL) and `VITE_API_URL` (the backend URL) in the same file, so they match the new ports. Otherwise sign-in is blocked.
+
+### Local demo accounts
+
+| Username | Password |
 |---|---|
-| App | http://localhost:54173 |
-| API | http://localhost:54800/api/ |
-| Health check | http://localhost:54800/api/health/ |
+| `user1` | `1234` |
+| `user2` | `1234` |
 
-The ports (app 54173, API 54800, database 54329) are unusual on purpose, so they never clash with anything you already run. To change them, copy `.env.example` to `.env` and edit them there.
+These are local development credentials. They are different from the production demo credentials.
 
-**Local demo accounts:** `user1` and `user2`, password `1234`.
+### Connect to the local database
 
-**Database**
+Use the following settings in TablePlus, DBeaver, DataGrip, or another PostgreSQL client:
 
 | Setting | Value |
 |---|---|
 | Host | `localhost` |
 | Port | `54329` |
 | Database | `registry` |
-| User | `registry` |
+| Username | `registry` |
 | Password | `registry` |
 
-Connect with any client (TablePlus, DBeaver, DataGrip, `psql`). The port is open only on your own computer. It is `54329`, not `5432`, so it never clashes with a Postgres you already run. Change it with `POSTGRES_HOST_PORT` in `.env`.
+The database port is exposed on your local machine at `54329`, not the default PostgreSQL port `5432`. You can change it using `POSTGRES_HOST_PORT` in `.env`.
 
-Or open a SQL prompt without any client:
+You can also open a PostgreSQL shell directly inside the database container:
 
-```
+```bash
 docker compose exec db psql -U registry -d registry
 ```
 
-Tables: `properties`, `units`, `fees`, `fee_balances`, `payments`, plus Django's `auth_user`. The user who recorded a payment is `payments.created_by_id`. Sample queries are in [docs/BACKEND.md](docs/BACKEND.md) section 3.1.
+The main application tables are `properties`, `units`, `fees`, `fee_balances`, and `payments`, alongside Django's `auth_user` table. The user who recorded a payment is stored in `payments.created_by_id`.
 
-**Useful commands**
+For sample SQL queries, see [docs/BACKEND.md](docs/BACKEND.md), section 3.1.
 
-| Command | What it does |
+### Useful Docker commands
+
+| Command | Purpose |
 |---|---|
-| `docker compose logs -f backend` | Follows the backend logs. |
-| `docker compose ps` | Shows what is running. |
-| `docker compose stop` | Stops everything and keeps the data. |
-| `docker compose up -d` | Starts it again in the background. |
-| `docker compose restart backend` | Restarts only the backend. |
-| `docker compose down -v` | Removes everything including the data. The next `up` starts clean and reloads the seed. |
+| `docker compose ps` | Shows the status of the containers. |
+| `docker compose logs -f backend` | Follows backend logs. |
+| `docker compose stop` | Stops the containers while keeping the data. |
+| `docker compose up -d` | Starts the application in the background. |
+| `docker compose restart backend` | Restarts only the backend container. |
+| `docker compose down -v` | Removes the containers and volumes, including database data. The next startup creates a clean database and reloads the seed data. |
 
-To change any setting, copy `.env.example` to `.env`.
+To customize local settings, copy `.env.example` to `.env` and edit the values there.
 
-## 8. Application Logs and Monitoring
+---
 
-Logs are one line each, written as `key=value`:
+## Application Logs and Monitoring
 
-```
+Application logs are written as single-line `key=value` entries. For example:
+
+```text
 time=2026-12-03T03:39:22Z level=INFO process=request event=completed request_id=req_519e05fd54b8 user=user1 method=GET path=/api/properties/ status=200 duration_ms=55
 ```
 
-Every line has `process`, `event`, `request_id` and `user`. All lines from one request share the same `request_id`, which is also sent back as the `X-Request-ID` response header.
+Each log line includes `process`, `event`, `request_id`, and `user`. Log entries from the same request share a `request_id`. The same ID is also returned in the `X-Request-ID` response header.
 
-| Action | Log Lines | Who and What |
+### Logged activities
+
+| Action | Log events | Information recorded |
 |---|---|---|
-| Sign in | `auth login_succeeded`, `auth login_failed`, `auth throttled` | A failed attempt logs the username that was tried and the reason. |
-| Sign out | `auth logout` | Logs the user who signed out. |
-| Record payment | `payment recorded`, `payment rejected` | Logs the user, fee ID, amount, method, and new balance. A rejection logs which fields failed. |
-| Add property | `registry property_added` | Logs the user, property ID and code, number of units, and fees. |
-| Add unit | `registry unit_added` | Logs the user, property ID, unit ID, and number of fees. |
-| Import | `import started`, `import finished`, `import failed` | Logs the user, source, import counts, or number of problems. |
-| Every request | `request completed` | Logs the user, HTTP method, path, status code, and request duration. |
+| Sign in | `auth login_succeeded`, `auth login_failed`, `auth throttled` | Failed attempts include the attempted username and reason. |
+| Sign out | `auth logout` | Identifies the user who signed out. |
+| Record payment | `payment recorded`, `payment rejected` | Includes the user, fee ID, amount, method, and new balance. Rejections include the fields that failed validation. |
+| Add property | `registry property_added` | Includes the user, property ID and code, number of units, and number of fees. |
+| Add unit | `registry unit_added` | Includes the user, property ID, unit ID, and number of fees. |
+| Import | `import started`, `import finished`, `import failed` | Includes the user, source and import counts, or the number of problems. |
+| Every request | `request completed` | Includes the user, HTTP method, path, status code, and request duration. |
 
-Passwords, tokens and request bodies are never logged.
+Passwords, tokens, and request bodies are never logged.
 
-**On Render:** open the dashboard, choose the `port-calder-registry-api` service, then **Logs**. Search for `user=user1` to follow one person, `process=payment` to see payments, or a `request_id` to follow one request. **Locally:** `docker compose logs -f backend`.
+### Where to view logs
 
-## 9. Running Tests
+**Production (Render)**
 
+1. Open the [Render Dashboard](https://dashboard.render.com/).
+2. Select the `port-calder-registry-api` service.
+3. Open **Logs**.
+4. Search for `user=user1` to follow one user's activity, `process=payment` to find payment events, or a specific `request_id` to follow a request.
+
+**Local development**
+
+```bash
+docker compose logs -f backend
 ```
+
+For more information, see the [Render logs documentation](https://render.com/docs/logging).
+
+---
+
+## Running Tests
+
+Run the backend test suite against PostgreSQL:
+
+```bash
 docker compose run --rm --entrypoint "python manage.py" backend test registry
 ```
 
-This runs **131 backend tests** against PostgreSQL. They cover:
+This runs **131 backend tests**, covering:
 
-- balance and status math, including the split payments that need exact decimals,
-- the payment rules (amount, overpayment, date, method, reference),
-- adding properties and units, with default and configured fees,
-- the API: response shapes, sign-in, tokens and the login throttle,
-- the import: all-or-nothing, repeat uploads, conflicts,
-- startup safety checks and logging.
+- Balance and fee-status calculations, including split payments that require exact decimal arithmetic.
+- Payment validation: amount, overpayment, date, method, and reference.
+- Property and unit creation, including default and configured fees.
+- API response formats, sign-in, tokens, and login throttling.
+- Import behavior: all-or-nothing processing, repeated uploads, and conflicts.
+- Startup safety checks and application logging.
 
-There are no frontend tests. GitHub Actions runs the backend tests on every push, plus a production-settings check, the frontend type check and build, and the backend image build. To run the frontend checks locally: `docker compose exec frontend npm run typecheck`.
+There are currently no frontend tests.
 
-## 10. Project Structure
+GitHub Actions runs the backend tests on every push, along with a production-settings check, frontend type check and build, and backend image build.
 
-| Path | What is in it |
+To run the frontend type check locally:
+
+```bash
+docker compose exec frontend npm run typecheck
+```
+
+---
+
+## Project Structure
+
+| Path | Description |
 |---|---|
-| `backend/registry/` | The Django app: models, views, serializers, URLs, startup checks, logging. |
-| `backend/registry/services/` | The business logic: balances, payments, registration, import. |
-| `backend/registry/tests/` | The backend tests. |
-| `backend/config/` | Django settings. |
-| `frontend/src/pages/` | The screens. |
-| `frontend/src/components/` | Dialogs, cards and the UI building blocks. |
-| `frontend/src/api/` | The API client. |
-| `seed/registry.json` | The data loaded on first start. |
-| `docs/` | Detailed docs: business rules, backend, frontend. |
-| `docker-compose.yml`, `render.yaml` | Local start and the Render deploy. |
-| `.github/workflows/ci.yml` | The CI workflow. |
+| `backend/registry/` | Django application: models, views, serializers, URLs, startup checks, and logging. |
+| `backend/registry/services/` | Business logic for balances, payments, registration, and import. |
+| `backend/registry/tests/` | Backend test suite. |
+| `backend/config/` | Django settings and configuration. |
+| `frontend/src/pages/` | Application pages. |
+| `frontend/src/components/` | Dialogs, cards, and reusable UI components. |
+| `frontend/src/api/` | Frontend API client. |
+| `seed/registry.json` | Data loaded during initial setup. |
+| `docs/` | Business, backend, and frontend documentation. |
+| `docker-compose.yml`, `render.yaml` | Local Docker setup and Render deployment configuration. |
+| `.github/workflows/ci.yml` | GitHub Actions workflow. |
 
-More: [DESIGN.md](DESIGN.md) (decisions and the production plan), [docs/BUSINESS.md](docs/BUSINESS.md), [docs/BACKEND.md](docs/BACKEND.md), [docs/FRONTEND.md](docs/FRONTEND.md), [AI_NOTES.md](AI_NOTES.md).
+### Additional documentation
 
-## What I would do next
+- [DESIGN.md](DESIGN.md) – design decisions and production plan.
+- [docs/BUSINESS.md](docs/BUSINESS.md) – business rules.
+- [docs/BACKEND.md](docs/BACKEND.md) – backend details.
+- [docs/FRONTEND.md](docs/FRONTEND.md) – frontend details: screens, behavior and accessibility.
+- [docs/CODING_STYLE.md](docs/CODING_STYLE.md) – the code style used in this repository: small functions per business step, descriptive names, and comments that explain why.
+- [materials/](materials) – the take-home brief, exactly as received.
+- [AI_NOTES.md](AI_NOTES.md) – AI tools and development notes.
 
-1. Add idempotency keys to payment creation, so a retried request can never record a payment twice.
-2. Add roles, token expiry and a shared login rate limit before real use.
-3. Move the property totals into SQL aggregates, with pagination, once the data grows.
-4. Check the office's real time zone. It decides when a fee becomes overdue, and the default is `America/New_York`.
+---
 
-## Time spent
+## Future Improvements
+
+1. Add idempotency keys to payment creation so retried requests cannot record duplicate payments.
+2. Add roles, token expiry, and a shared login rate limit before real-world use.
+3. Move property totals into SQL aggregates and add pagination as the dataset grows.
+4. Confirm the office's actual time zone. It determines when a fee becomes overdue; the current default is `America/New_York`.
+
+## Time Spent
 
 _To be filled in by the author._

@@ -1,6 +1,6 @@
 # DESIGN.md: Port Calder Rental Registry
 
-Status: built. This file was committed before any application code, as the brief requires, and has been kept in step with the build.
+Status: built and deployed. This file was committed before any application code, as the brief requires. Sections 1 to 11 are the plan as it was written then, and are kept as the record of that plan. What was decided or changed afterwards, including how deployment turned out, is in [section 12](#12-improvements-after-the-first-build).
 
 This is the overview. For technical or specific detail, follow the links.
 
@@ -98,6 +98,7 @@ All configuration comes from environment variables. `.env.example` is committed.
 | `FRONTEND_HOST_PORT`, `BACKEND_HOST_PORT` | compose | Where the app (default `54173`) and the API (default `54800`) appear on the reviewer's computer. Unusual on purpose, so they never clash with anything already running. |
 | `POSTGRES_HOST_PORT` | compose | The port a database client uses on the reviewer's computer. Default `54329` on `127.0.0.1`, so it never clashes with a Postgres already running on `5432`. |
 | `PORT` | backend | Set by the host. The server binds to it (default 8000). |
+| `WEB_CONCURRENCY`, `WEB_THREADS` | backend | Optional. Gunicorn worker processes (default 2) and threads per worker (default 8). Hosts such as Render may set `WEB_CONCURRENCY` themselves. |
 | `LOG_LEVEL` | backend | Minimum log level (default `INFO`) |
 | `VITE_API_URL` | frontend | Backend base URL (build-time) |
 
@@ -207,3 +208,6 @@ Changes made after the first version of the code was generated, from using it. T
 | Change | Decision |
 |---|---|
 | **Fees configured when adding a property or unit** | Staff can set the year, amount and due date of the fees. Left alone, the default still charges only the fees still ahead. A past due date is allowed when typed on purpose (late registration): that fee starts Overdue and counts in the outstanding and overdue balances. The form warns before saving. See `docs/BACKEND.md` 9.1 and `docs/FRONTEND.md` 9.1. |
+| **Deployment (how the plan turned out)** | Deployed as planned: the backend on Render (Docker, from `render.yaml`), the database on Neon (free tier, which does not expire after 30 days, using the direct host and `POSTGRES_SSLMODE=require`), and the frontend on Vercel. Section 8 above says "to be confirmed" for the database. Neon is the confirmed choice. |
+| **Local ports** | Docker Compose publishes the app on `54173`, the API on `54800` and the database on `127.0.0.1:54329`, so they never clash with services the reviewer already runs. The database port lets any database client connect. All three can be changed in `.env`. |
+| **Threaded server workers** | Gunicorn uses threaded workers. With the default plain workers, a browser's spare idle connections could block every request until a worker timed out (see `docs/BACKEND.md` 9.2). |

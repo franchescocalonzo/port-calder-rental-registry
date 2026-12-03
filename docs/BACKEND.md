@@ -666,3 +666,7 @@ Changes made after the first version of the code was generated, based on feedbac
 **Cause:** the first build ran gunicorn with its default "sync" workers (2 of them). A sync worker serves one connection at a time, and browsers open spare idle connections. Two idle connections were enough to block every request until the worker timeout killed a worker. The same weakness applied on Render.
 
 **Change:** `gunicorn.conf.py` now uses `gthread` workers with 8 threads each (`WEB_THREADS`, and `WEB_CONCURRENCY` for the worker count). An idle connection now holds only one thread. With 6 idle connections open the health check answers in under 0.1 s, and no worker timeouts appear in the log.
+
+### 9.3 Deployment outcome
+
+The deployment notes in section 7 were written before deploying. The result: the backend runs on Render from `render.yaml`, and the database is on Neon's free tier (direct host, `POSTGRES_SSLMODE=require`), which does not expire. Neon is the confirmed choice that section 7 left open.
