@@ -25,7 +25,7 @@ Staff can see what each property and unit owes, track fee statuses, record payme
 
 ## Production Demo
 
-**Application:** [Open Port Calder Rental Registry](https://port-calder-registry-by-francesco.vercel.app)  
+**Application:** [Open Port Calder Rental Registry](https://port-calder-registry-by-franchesco.vercel.app)  
 **API health check:** [Check backend status](https://port-calder-registry-api.onrender.com/api/health/)
 
 The backend runs on a free plan and may sleep when idle. **The first request after inactivity can take about a minute.**
