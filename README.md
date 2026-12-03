@@ -424,4 +424,15 @@ docker compose exec frontend npm run typecheck
 
 ## Time Spent
 
-_To be filled in by the author._
+Approximately 7–9 hours
+
+This is a rough estimate based on the timestamps of my project conversations. I counted the time between messages and treated gaps longer than 20 minutes as breaks. It may not represent my exact hands-on working time, since some of the time also included waiting for builds and tests.
+
+I was also balancing this task with my regular work, so I made the best use of the time I had available. The original brief suggested around 2 hours, but I spent additional time on optional features, improving the user experience, and deploying the application so it could be tested without requiring a local setup.
+
+My estimated time breakdown:
+
+- Planning and design: ~2 hours
+- Core development (backend, tests, Docker, CI, and frontend): ~2.5–3 hours
+- UI polish and additional features: ~1 hour
+- Deployment, documentation, and fixes: ~1.5–2 hours
