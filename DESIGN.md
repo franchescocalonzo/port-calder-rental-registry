@@ -61,6 +61,66 @@ Principles:
 - **The server is the authority on validation.** A Zod schema on the client gives instant format checks, and the server re-checks everything. Its field errors show next to the field.
 - **Everything except login needs a token.** The server sets `created_by` on each payment from the signed-in user.
 
+### Data model
+
+Five tables of our own (PostgreSQL), plus Django's `auth_user` and `authtoken_token` for sign-in. Full detail and sample queries: [docs/BACKEND.md](docs/BACKEND.md) section 3.
+
+| Model (table) | Main fields | Rules |
+|---|---|---|
+| `Property` (`properties`) | `code` (P1, P2...), `address` | Both unique. |
+| `Unit` (`units`) | `property`, `label` (1A, 101...) | One label per property. |
+| `Fee` (`fees`) | `unit`, `year`, `amount`, `due_date` | One fee per unit per year. Amount above zero. Money is `Decimal`, never float. |
+| `FeeBalance` (`fee_balances`) | `fee` (one to one), `amount_paid`, `updated_at` | The running total of a fee, updated with each payment in the same transaction. Never negative. |
+| `Payment` (`payments`) | `fee`, `amount`, `received_on`, `method` (check, cash, card), `reference` (optional), `created_at`, `created_by` | The ledger. Never edited or deleted. Amount above zero. `created_by` is set by the server from the signed-in user. |
+
+A fee's status (paid, partly paid, unpaid, overdue) is worked out when it is read, never stored.
+
+### API endpoints
+
+All under `/api/`, JSON, and a token is required except for health and login. Full request and response detail: [docs/BACKEND.md](docs/BACKEND.md) section 5.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/health/` | Is the app and its database up. Public. |
+| POST | `/auth/login/` | Username and password in, token out. |
+| POST | `/auth/logout/` | Ends the token. |
+| GET | `/auth/me/` | Who is signed in. |
+| GET | `/properties/` | Properties with unit count, balances and status. `?search=` filters by address. |
+| POST | `/properties/` | Adds a property with its units and fees. |
+| GET | `/properties/{id}/` | One property: units, fees, statuses and payment history. |
+| POST | `/properties/{id}/units/` | Adds a unit, with its fees, to a property. |
+| GET | `/fee-schedule/` | The default fees for a new unit. Pre-fills the add forms. |
+| POST | `/fees/{id}/payments/` | Records a payment. The server checks it and answers with field errors if it is wrong. |
+| POST | `/import/` | Uploads a registry JSON file in the seed format. All or nothing. |
+
+### Screens
+
+Six screens and three dialogs. A rough sketch of the main two, and the detail of each: [docs/FRONTEND.md](docs/FRONTEND.md) section 4.
+
+| Route | Screen |
+|---|---|
+| `/login` | Sign in. The only public page. |
+| `/` | Properties list: address, unit count, outstanding balance, overdue amount. Search by address. **Add property** opens a dialog. |
+| `/properties/:id` | Property: one panel per unit with its status, year coverage and balance. A panel opens to the annual fee breakdown (**Record payment** under any fee that owes) and the payment history. **Add unit** opens a dialog. A status filter narrows the units. |
+| `/import` | Upload a registry file, with a short guide to what is accepted. |
+| `*` | Page not found. |
+
+```
+Properties                         Property: 120 Oak Street              [Overdue $936.00]
++-------------------------------+  +----------------------------------------------------+
+| Search property address...    |  | Units (+)         [ All statuses v ]      4 units  |
+| [+ Add property]              |  | +------------------------------------------------+ |
+|                               |  | | Unit 2A                           [ Overdue ]  | |
+| 120 Oak Street      $936.00   |  | | Year coverage: 2026-2027                       | |
+|   4 units           Overdue   |  | | Total outstanding  $512.00                     | |
+| 48 Harbor View Rd   $780.00   |  | +------------------------------------------------+ |
+| 7 Calder Mill Lane  $1,036.00 |  |   Year  Due date  Fee  Paid  Balance  Status       |
++-------------------------------+  |   2026  Jul 1    $250  $0    $250    Overdue       |
+                                   |         [Record payment +]                         |
+                                   |   [View payment history v]                         |
+                                   +----------------------------------------------------+
+```
+
 ## 5. Repository layout
 
 ```
