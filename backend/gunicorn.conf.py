@@ -9,6 +9,11 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 # The host (Render) tells us which port to use through PORT.
 bind = f"0.0.0.0:{os.environ.get('PORT', '8000')}"
 workers = int(os.environ.get("WEB_CONCURRENCY", "2"))
+# Threaded workers: a browser opens spare idle connections, and a plain "sync" worker would wait on each
+# one, so two of them could block every request until the worker timeout. With threads, an idle
+# connection only holds one thread.
+worker_class = "gthread"
+threads = int(os.environ.get("WEB_THREADS", "8"))
 # Our request middleware already writes one line per request, so gunicorn's access log would repeat it.
 accesslog = None
 errorlog = "-"
