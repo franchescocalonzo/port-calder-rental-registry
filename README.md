@@ -47,6 +47,21 @@ The backend runs on a free plan and may sleep when idle. **The first request aft
 6. Try entering `0` or an amount greater than the remaining balance. The form displays the validation message beside the relevant field.
 7. Open **View payment history** and confirm that the new payment appears with the account that recorded it (for example, `user1`).
 
+### How production is set up
+
+| Part | Where it runs | Details |
+|---|---|---|
+| Frontend | Vercel | The `frontend/` folder, built with Vite. It talks to the API through the `VITE_API_URL` setting. |
+| Backend API | Render (Docker, Oregon) | Built from `backend/Dockerfile` as described in `render.yaml`. Health check: `/api/health/`. |
+| Database | Neon PostgreSQL (free tier, AWS us-west-2) | A free tier that does not expire. The app connects over SSL to the direct (not pooled) host. |
+
+- **Deploys:** each push to `main` redeploys both the frontend and the backend. The tests run in GitHub Actions on every push.
+- **Startup:** the API checks its settings first and refuses to start with an unsafe one (a missing secret key, a wildcard CORS origin, or the local demo password). It then applies the migrations, loads the seed data (safe to repeat), creates the demo users and starts the server.
+- **Settings:** they are environment variables set in the Render dashboard, and no secret is in the repository. The names are in `render.yaml` and `.env.example`.
+- **Shared data:** everything entered on the production site stays. Balances you see may differ from the seed if someone already recorded payments or added properties.
+- **Demo accounts:** the production password above is different from the local one (`1234`).
+- **Sleeping backend:** the free Render plan sleeps after about 15 minutes without a request, which is why the first request after a pause is slow.
+
 ---
 
 ## User Guide
