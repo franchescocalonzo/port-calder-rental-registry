@@ -26,6 +26,16 @@ To start from scratch (new database, seed loaded again): `docker compose down -v
 
 All settings have working defaults. To change any, copy `.env.example` to `.env`.
 
+## Look at the database
+
+With the app running, open a SQL prompt:
+
+```
+docker compose exec db psql -U registry -d registry
+```
+
+The tables are `properties`, `units`, `fees`, `fee_balances` and `payments` (plus Django's `auth_user` for the users). The user who recorded a payment is `payments.created_by_id`, joined to `auth_user.username`. Sample queries are in [docs/BACKEND.md](docs/BACKEND.md) section 3.1.
+
 ## Run the tests
 
 ```

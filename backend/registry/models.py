@@ -18,6 +18,7 @@ class Property(models.Model):
     address = models.CharField(max_length=200, unique=True)
 
     class Meta:
+        db_table = "properties"
         ordering = ["address"]
         verbose_name_plural = "properties"
 
@@ -32,6 +33,7 @@ class Unit(models.Model):
     label = models.CharField(max_length=20)
 
     class Meta:
+        db_table = "units"
         ordering = ["label"]
         constraints = [
             models.UniqueConstraint(fields=["property", "label"], name="unique_unit_label_per_property"),
@@ -51,6 +53,7 @@ class Fee(models.Model):
     due_date = models.DateField()
 
     class Meta:
+        db_table = "fees"
         ordering = ["year"]
         constraints = [
             models.UniqueConstraint(fields=["unit", "year"], name="unique_fee_per_unit_and_year"),
@@ -69,6 +72,7 @@ class FeeBalance(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
+        db_table = "fee_balances"
         constraints = [
             models.CheckConstraint(condition=models.Q(amount_paid__gte=Decimal("0")), name="balance_not_negative"),
         ]
@@ -103,6 +107,7 @@ class Payment(models.Model):
     )
 
     class Meta:
+        db_table = "payments"
         ordering = ["-received_on", "-id"]
         constraints = [
             models.CheckConstraint(condition=models.Q(amount__gt=Decimal("0")), name="payment_amount_positive"),
