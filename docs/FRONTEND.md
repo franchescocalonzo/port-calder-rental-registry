@@ -328,3 +328,8 @@ Changes made after the first version of the code was generated, based on feedbac
 - Format checks run in the browser first (`schemas/fees.ts`: 4-digit year, amount with up to 2 decimals above zero, a date, no repeated year). The server stays the authority, and its errors (`fees[0].amount`) show under the right row.
 - After saving, the property page (or the new unit, opened) shows the configured fees as Unpaid with the full amount as the balance.
 - Shared parts: `components/FeeScheduleFields.tsx`, `hooks/useFeeRows.ts`, `schemas/fees.ts`.
+
+### 9.2 Reviewer guide on the import page
+
+- `/import` ends with a short, friendly note to the reviewer (`components/ImportGuide.tsx`): why the upload exists (test data for the exam, same import as the seed file), what to expect (all or nothing, safe to repeat, add only), what a file may and may not contain, and a small example file.
+- It is static text, so it adds no API call. The accepted and rejected lists follow the rules in `services/importing.py` (docs/BACKEND.md 4.4), so update both if the import rules change.

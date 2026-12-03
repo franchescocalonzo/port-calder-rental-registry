@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 
 import { importRegistry } from "../api/endpoints";
 import { ApiError, type FieldErrors } from "../api/request";
+import { ImportGuide } from "../components/ImportGuide";
 import { Alert } from "../components/ui/Alert";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
@@ -119,6 +120,8 @@ export function ImportPage() {
           <p className="mt-2">Nothing was saved.</p>
         </Alert>
       )}
+
+      <ImportGuide />
     </div>
   );
 }
