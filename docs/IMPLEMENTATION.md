@@ -2,7 +2,7 @@
 
 Part of the design set. Overview: [DESIGN.md](../DESIGN.md). What we build: [BACKEND.md](BACKEND.md) and [FRONTEND.md](FRONTEND.md). Why: [BUSINESS.md](BUSINESS.md). Code rules: [CODING_STYLE.md](CODING_STYLE.md).
 
-Status: plan only. Tick a box when a step is done and checked.
+Status: built and deployed. A box is ticked when the step is done and checked. Still open: 9.5 (a pass with a real screen reader such as VoiceOver, which was not done, so screen reader support was checked through the browser's accessibility tree only) and 11.5 (sharing the repo, which waits for the owner).
 
 ## 1. Working rules
 
@@ -44,10 +44,10 @@ Commit: `Add backend foundation: settings, models, logging, error handling`
 
 Goal: all rules live in `services/`, and the seed file loads correctly.
 
-- [ ] 2.1 `services/balances.py`: `current_date()` (with the `REGISTRY_TODAY` override), balance, status, and the shared overdue queryset filter.
-- [ ] 2.2 `services/payments.py`: `record_payment()` in one transaction. Steps: lock the `FeeBalance` row, validate, insert the payment, add to `amount_paid`. Numbered "why" comments on each step.
-- [ ] 2.3 `services/importing.py`: validate the whole file first with locations, then write inside one `transaction.atomic()`. Duplicate payments are skipped. Conflicting fees are errors.
-- [ ] 2.4 Management commands: `seed_registry`, `seed_demo_users`, `rebuild_balances`.
+- [x] 2.1 `services/balances.py`: `current_date()` (with the `REGISTRY_TODAY` override), balance, status, and the shared overdue queryset filter.
+- [x] 2.2 `services/payments.py`: `record_payment()` in one transaction. Steps: lock the `FeeBalance` row, validate, insert the payment, add to `amount_paid`. Numbered "why" comments on each step.
+- [x] 2.3 `services/importing.py`: validate the whole file first with locations, then write inside one `transaction.atomic()`. Duplicate payments are skipped. Conflicting fees are errors.
+- [x] 2.4 Management commands: `seed_registry`, `seed_demo_users`, `rebuild_balances`.
 
 Done when: running `seed_registry` twice gives the same data. Property totals are 936.00, 780.00 and 1036.00. P1/1B 2026 is `paid`. `rebuild_balances` reports no drift.
 
@@ -57,12 +57,12 @@ Commit: `Add business services and seed commands`
 
 Goal: every endpoint in [BACKEND.md](BACKEND.md) section 5 works with the standard responses.
 
-- [ ] 3.1 Auth: token login, logout, `me`. `IsAuthenticated` by default. Login rate limit (10 per minute).
-- [ ] 3.2 `GET /api/properties/` with `?search=`. One SQL query over fees and balances. Response `{ count, results }`.
-- [ ] 3.3 `GET /api/properties/{id}/` with units, fees, balances, status and payment history (`select_related`, one prefetch).
-- [ ] 3.4 `POST /api/fees/{fee_id}/payments/`. `created_by` set from the signed-in user.
-- [ ] 3.5 `POST /api/import/` (multipart, 1 MB cap, standard errors with locations).
-- [ ] 3.6 Serializers and views stay thin: parse, call a service, return.
+- [x] 3.1 Auth: token login, logout, `me`. `IsAuthenticated` by default. Login rate limit (10 per minute).
+- [x] 3.2 `GET /api/properties/` with `?search=`. One SQL query over fees and balances. Response `{ count, results }`.
+- [x] 3.3 `GET /api/properties/{id}/` with units, fees, balances, status and payment history (`select_related`, one prefetch).
+- [x] 3.4 `POST /api/fees/{fee_id}/payments/`. `created_by` set from the signed-in user.
+- [x] 3.5 `POST /api/import/` (multipart, 1 MB cap, standard errors with locations).
+- [x] 3.6 Serializers and views stay thin: parse, call a service, return.
 
 Done when: each endpoint returns the documented shape for success and for bad input, and a request without a token gets `401`.
 
@@ -72,11 +72,11 @@ Commit: `Add API endpoints, auth and import`
 
 Goal: the payment rules and the balance math are proven. Cases are listed in [BACKEND.md](BACKEND.md) section 8.
 
-- [ ] 4.1 Balance math and status (including 30.04 + 70.07 + 149.89 = 250.00, due date versus day after).
-- [ ] 4.2 Dates and time zone, property totals for the seed data.
-- [ ] 4.3 Payment rules (zero, negative, extra decimals, overpayment, future date, bad method, long reference).
-- [ ] 4.4 Response format, auth, `created_by` ignored from the body, login throttle.
-- [ ] 4.5 Query count, balance table matches ledger, import behavior, search, health, startup checks, logging.
+- [x] 4.1 Balance math and status (including 30.04 + 70.07 + 149.89 = 250.00, due date versus day after).
+- [x] 4.2 Dates and time zone, property totals for the seed data.
+- [x] 4.3 Payment rules (zero, negative, extra decimals, overpayment, future date, bad method, long reference).
+- [x] 4.4 Response format, auth, `created_by` ignored from the body, login throttle.
+- [x] 4.5 Query count, balance table matches ledger, import behavior, search, health, startup checks, logging.
 
 Done when: `python manage.py test` passes on PostgreSQL from a clean database.
 
@@ -84,9 +84,9 @@ Commit: `Add backend tests for payment rules, balances and API`
 
 ### Phase 5. Docker and one-command start (required)
 
-- [ ] 5.1 `backend/Dockerfile` (slim Python image, non-root user, `PYTHONUNBUFFERED=1`) and `entrypoint.sh` (checks, wait for the database, migrate, seed, serve on `$PORT`).
-- [ ] 5.2 `docker-compose.yml` (`db`, `backend`, `frontend`) with a database healthcheck.
-- [ ] 5.3 `.env.example` with documented local defaults.
+- [x] 5.1 `backend/Dockerfile` (slim Python image, non-root user, `PYTHONUNBUFFERED=1`) and `entrypoint.sh` (checks, wait for the database, migrate, seed, serve on `$PORT`).
+- [x] 5.2 `docker-compose.yml` (`db`, `backend`, `frontend`) with a database healthcheck.
+- [x] 5.3 `.env.example` with documented local defaults.
 
 Done when: `docker compose up` on a clean machine starts the database, runs migrations, loads the seed and creates the demo users with no other command. It works on Apple Silicon, and the images are multi-arch for x86 Linux.
 
@@ -94,8 +94,8 @@ Commit: `Add Docker setup and one-command start`
 
 ### Phase 6. Continuous integration (required)
 
-- [ ] 6.1 `.github/workflows/ci.yml`, backend job: PostgreSQL service, install, `check`, `check --deploy` with a production-like environment, `test`.
-- [ ] 6.2 Frontend job (added once phase 7 exists): install, type check, build.
+- [x] 6.1 `.github/workflows/ci.yml`, backend job: PostgreSQL service, install, `check`, `check --deploy` with a production-like environment, `test`.
+- [x] 6.2 Frontend job (added once phase 7 exists): install, type check, build.
 
 Done when: a push to GitHub shows the workflow green.
 
@@ -105,12 +105,12 @@ Commit: `Add GitHub Actions workflow`
 
 Goal: a styled, signed-in shell that can call the API.
 
-- [ ] 7.1 Create `frontend/` with Vite, React and TypeScript. Add Tailwind and the design tokens in `src/index.css` (shadcn-style names).
-- [ ] 7.2 `components/ui/`: Button, Input, Label, Select, Dialog (native `<dialog>`), Table, Badge, Card, Alert.
-- [ ] 7.3 `api/request()` wrapper: base URL, token header, empty `204` bodies, the standard error object, `FormData` uploads.
-- [ ] 7.4 `auth/`: token storage, route guard, `401` handling, sign out.
-- [ ] 7.5 Router with all routes and the not-found page. `schemas/` and `lib/` helpers (money, date strings, status labels, payment method options).
-- [ ] 7.6 `vercel.json` rewrite.
+- [x] 7.1 Create `frontend/` with Vite, React and TypeScript. Add Tailwind and the design tokens in `src/index.css` (shadcn-style names).
+- [x] 7.2 `components/ui/`: Button, Input, Label, Select, Dialog (native `<dialog>`), Table, Badge, Card, Alert.
+- [x] 7.3 `api/request()` wrapper: base URL, token header, empty `204` bodies, the standard error object, `FormData` uploads.
+- [x] 7.4 `auth/`: token storage, route guard, `401` handling, sign out.
+- [x] 7.5 Router with all routes and the not-found page. `schemas/` and `lib/` helpers (money, date strings, status labels, payment method options).
+- [x] 7.6 `vercel.json` rewrite.
 
 Done when: the app builds, `tsc` has no errors, and the guard sends a signed-out visitor to `/login`.
 
@@ -120,12 +120,12 @@ Commit: `Add frontend foundation: shell, UI building blocks, API client, auth`
 
 Goal: every screen in [FRONTEND.md](FRONTEND.md) section 4, responsive from 360px up.
 
-- [ ] 8.1 Sign-in page with its Zod schema and server errors.
-- [ ] 8.2 Properties list: table on large screens, cards on phones, address search.
-- [ ] 8.3 Property detail: units and fees, text statuses, status filter, payment history toggle.
-- [ ] 8.4 Record payment dialog: Zod schema, server field errors beside the fields, method dropdown with no default, refetch on success, Save disabled while sending.
-- [ ] 8.5 Import page: file input, counts on success, error list with locations on failure.
-- [ ] 8.6 Loading and error states on every page. Not-found page.
+- [x] 8.1 Sign-in page with its Zod schema and server errors.
+- [x] 8.2 Properties list: table on large screens, cards on phones, address search.
+- [x] 8.3 Property detail: units and fees, text statuses, status filter, payment history toggle.
+- [x] 8.4 Record payment dialog: Zod schema, server field errors beside the fields, method dropdown with no default, refetch on success, Save disabled while sending.
+- [x] 8.5 Import page: file input, counts on success, error list with locations on failure.
+- [x] 8.6 Loading and error states on every page. Not-found page.
 
 Done when: the full flow works against the running backend: sign in, open a property, record a valid payment and see the balance and status change, see an overpayment rejected beside the amount field, upload the seed file and see "0 created, 15 skipped".
 
@@ -133,10 +133,10 @@ Commit: `Add screens: properties, property detail, payments, import`
 
 ### Phase 9. Accessibility and responsive pass (required)
 
-- [ ] 9.1 Every field has a label. Errors use `aria-describedby`, `aria-invalid` and a `role="alert"` region.
-- [ ] 9.2 Keyboard only: sign in, record a payment, upload a file. Focus moves into the dialog and returns on close. Escape closes it.
-- [ ] 9.3 Status is always text. Check contrast.
-- [ ] 9.4 Check at 360px, 768px and 1280px with no horizontal page scroll.
+- [x] 9.1 Every field has a label. Errors use `aria-describedby`, `aria-invalid` and a `role="alert"` region.
+- [x] 9.2 Keyboard only: sign in, record a payment, upload a file. Focus moves into the dialog and returns on close. Escape closes it.
+- [x] 9.3 Status is always text. Check contrast.
+- [x] 9.4 Check at 360px, 768px and 1280px with no horizontal page scroll.
 - [ ] 9.5 Listen to the errors with a screen reader.
 
 Done when: all five checks pass.
@@ -145,12 +145,12 @@ Commit: `Fix accessibility and responsive issues from manual checks`
 
 ### Phase 10. Deploy (optional)
 
-- [ ] 10.1 Create the managed Postgres (a non-expiring free tier, checked at the time) in the same region as Render.
-- [ ] 10.2 Write `render.yaml` (Docker, health check `/api/health/`, secrets set in the dashboard). Check field names against the Blueprint reference.
-- [ ] 10.3 Deploy the backend on Render and check `/api/health/`.
-- [ ] 10.4 Deploy the frontend on Vercel (root `frontend/`, `VITE_API_URL` set to the Render URL).
-- [ ] 10.5 Set `CORS_ALLOWED_ORIGINS` on Render to the Vercel production URL and redeploy.
-- [ ] 10.6 Smoke test: health, sign in as a demo user, list, record a payment.
+- [x] 10.1 Create the managed Postgres (a non-expiring free tier, checked at the time) in the same region as Render.
+- [x] 10.2 Write `render.yaml` (Docker, health check `/api/health/`, secrets set in the dashboard). Check field names against the Blueprint reference.
+- [x] 10.3 Deploy the backend on Render and check `/api/health/`.
+- [x] 10.4 Deploy the frontend on Vercel (root `frontend/`, `VITE_API_URL` set to the Render URL).
+- [x] 10.5 Set `CORS_ALLOWED_ORIGINS` on Render to the Vercel production URL and redeploy.
+- [x] 10.6 Smoke test: health, sign in as a demo user, list, record a payment.
 
 Done when: the smoke test passes on the live URLs. The runbook is in [DESIGN.md](../DESIGN.md) section 8.
 
@@ -158,10 +158,10 @@ Commit: `Add Render Blueprint and deployment settings`
 
 ### Phase 11. Final docs and review
 
-- [ ] 11.1 Write the root `README.md`: how to run (one command), demo users, what is done, what was cut, what I'd do next, live URLs and the cold-start note, and how long it really took.
-- [ ] 11.2 Update `AI_NOTES.md` once, with the real examples, tests run and checks done.
-- [ ] 11.3 Update `DESIGN.md` and the docs for anything that changed while building.
-- [ ] 11.4 Final review against the brief's required list and the checks in section 5 below.
+- [x] 11.1 Write the root `README.md`: how to run (one command), demo users, what is done, what was cut, what I'd do next, live URLs and the cold-start note, and how long it really took.
+- [x] 11.2 Update `AI_NOTES.md` once, with the real examples, tests run and checks done.
+- [x] 11.3 Update `DESIGN.md` and the docs for anything that changed while building.
+- [x] 11.4 Final review against the brief's required list and the checks in section 5 below.
 - [ ] 11.5 Share the private repo with the reviewer, only when the owner says so.
 
 Commit: `Add README and final notes`
@@ -186,7 +186,7 @@ Run from a clean checkout with `docker compose up`.
 | 3 | P1 / 1B 2026 | "Paid" (three payments add up to exactly 250.00) |
 | 4 | Valid payment | Balance and status update without a reload. History shows who entered it. |
 | 5 | Overpayment, zero, future date, no method | Rejected, with the message beside the right field |
-| 6 | Two users | `staff1` and `staff2` each record a payment, and the history shows each name |
+| 6 | Two users | `user1` and `user2` each record a payment, and the history shows each name |
 | 7 | No token | API returns `401` in the standard error shape |
 | 8 | Upload the seed file | 0 created, 15 skipped. A broken file saves nothing and lists the problems. |
 | 9 | Restart the stack | No duplicate data. No errors in the logs. |
