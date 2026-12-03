@@ -1,74 +1,137 @@
-
-
 # AI_NOTES.md
 
+## 1. Tools I used and how I set them up
 
-## Creating Design.md 
+I used two AI tools for this project: **ChatGPT and Claude Code**. I used them for different purposes.
 
-Status: the backend, frontend, Docker setup and CI are built and checked. The deployment (Render and Vercel) is not done yet, and no screen reader check has been done yet.
+**ChatGPT – Learning and understanding**
 
-## 1. Tools and setup
+I mainly used ChatGPT when I wanted to deep dive into a technical topic or a business decision that I wasn't very familiar with. I preferred keeping the learning part separate from the actual coding conversation.
 
-**Tool:** Claude Code (the CLI), running Sonnet 5.5. I used it as a development assistant for reading the brief, researching, writing the design docs, and then writing the code from those docs.
+The reason is that as I work with Claude Code, the project context keeps changing and getting bigger because of the ongoing implementation. Sometimes I just want to understand one topic without bringing in all the coding context. That's why I preferred using ChatGPT for learning and exploring different approaches before making a decision.
 
-**How I set it up**
+**Claude Code – Planning and development**
 
-- **Global instruction file (`~/.claude/CLAUDE.md`).** My personal rules for the assistant. The ones that mattered here:
-  - Plan first for anything non-trivial, and wait for my approval before editing.
-  - Keep answers simple and direct, and recommend one option instead of listing many.
-  - Ask me before adding any new package.
-  - Never commit or stage unless I ask, and no AI attribution in commit messages.
-  - I sometimes write in Taglish. It replies in English.
-- **Coding style file.** `~/.claude/coding-style.md` is my global style guide. I put a copy in this repo at [docs/CODING_STYLE.md](docs/CODING_STYLE.md) so it is visible to reviewers. It covers small functions per business step, descriptive names, and docstrings. I added a rule that important business operations get numbered comments that explain why each step exists (for example `# 2. Update the running balance`). I also added a "Principles" section that applies to this repo only: readability over cleverness, small single-purpose functions, business-context comments, no overengineering, proper error handling, transactions and tests.
-- **Plan mode.** I started the project in Claude Code's plan mode, so nothing could be edited until I approved the plan.
-- **Web search.** The assistant looked things up for me when I asked for research (Render's free tier, how payment APIs shape errors).
-- **No agents, custom skills or MCP integrations** were used.
+I mainly used Claude Code for reading the requirements, planning the project, writing documentation, implementing the application, and running tests.
 
-**How AI was used:** reading the brief and seed file, checking the seed data, researching, drafting the design docs, and then building the app phase by phase from those docs: the backend foundation, the business services, the API, the tests, Docker, CI, and the frontend. It also ran the checks listed in section 5. The plan it followed is `docs/IMPLEMENTATION.md`.
+I also set up a few instructions for Claude:
+
+- **Global `CLAUDE.md`:** My general instructions. I asked Claude to plan first for bigger tasks and wait for my approval before editing. I also asked it to keep answers simple, recommend one practical option, and ask before adding new packages.
+- **Coding style instructions:** I have a global coding style file and a copy inside the project at `docs/CODING_STYLE.md`. It focuses on readable code, small functions, descriptive names, proper error handling, and avoiding unnecessary complexity.
+- **Plan mode:** I started with plan mode so I could review and approve the plan before Claude started making changes.
+
+I didn't use custom agents or MCP integrations for this project.
 
 ## 2. How I worked with AI
 
-**I started with the problem, not the code.** Before any technical choices I wanted to understand what the system is for: a small office tracks yearly registration fees per rental unit in spreadsheets, and staff need to see who owes what and record payments safely. I imagined using it as an office staff member first. That is written up in [docs/BUSINESS.md](docs/BUSINESS.md).
+I didn't want to start coding immediately. I first wanted to understand what the application was supposed to do and what the actual requirements were.
 
-**Then the technical side.** Once the purpose was clear I went deeper into requirements: what is required and optional in the brief ([materials/README.md](materials/README.md)), the business rules (status, overdue, overpayment, payment methods), and what to include or cut. I did not want to code before knowing what we were building and why.
+I worked with Claude on the `DESIGN.md` first. We discussed the data model, API endpoints, screens, and business rules before moving to the implementation. I reviewed the documentation and made changes along the way until I was comfortable with the plan.
 
-**How decisions got made.** The AI proposed options and I picked. For example:
+For technical decisions, I usually shared my preferred approach first. Then I asked Claude to explain the pros and cons of the available choices. I focused more on the trade-offs because every approach has its own advantages and disadvantages. From there, I decided which one made more sense for this project.
 
-- I chose the stack: React, TypeScript, Vite, Tailwind, Django, DRF, PostgreSQL, with Vercel for the frontend and Render for the backend.
-- I chose to add sign-in with demo users, payment history, search and filter, who entered each payment (a user id), and deployment as optional items.
-- I chose to let staff upload a registry file manually, in the same format as the seed.
-- I picked the log format (`key=value`) from three options the AI gave me.
-- I decided how the docs are split: `DESIGN.md` as the overview, with separate business, exam, backend and frontend files.
+I have some backend experience, but it isn't my main area of expertise. So when a backend decision directly affected the code or database structure, I also asked Claude to explain the options and their impact.
 
-**My role.** The AI drafts and researches. I review every doc, decide what goes in, and tell it when something should not be there. Nothing is committed unless I ask.
+I didn't just accept every suggestion. The AI could help me explore and implement things, but I still wanted to understand why we were doing them.
 
 ## 3. Where AI helped
 
-**Checking the seed data.** I needed to know what the screens should show before building anything. The AI read `seed/registry.json` and the brief, then ran a small Python script to work out each fee's paid amount, balance and status. That gave me expected totals per property (936.00, 780.00 and 1036.00) and the list of overdue fees (P1/2A, P2/A, P3/202). It also found a trap: the three payments for P1/1B 2026 add up to exactly 250.00 with decimals, but the script got 249.99999999999997 with floats, so the unit would wrongly look partly paid. That is why the design uses `DecimalField` everywhere and why a test for it is in the plan.
+**Checking the seed data**
 
-**Researching Render for the backend.** I wanted a smooth deploy later. The AI checked Render's docs and found two things that changed the plan: free web services sleep after 15 minutes idle, and free Render Postgres expires after 30 days with no backups. Because of that I planned a non-expiring managed Postgres instead, and the README will warn reviewers about the slow first request. The details are in the deployment sections of [DESIGN.md](DESIGN.md) and [docs/BACKEND.md](docs/BACKEND.md).
+Before building the screens, I wanted to know what the correct balances and statuses should look like. Claude helped me check the seed data and calculate the expected amounts.
 
-**Response format and N+1 queries.** I asked the AI to research standard payment API responses. It compared Stripe's error object with RFC 9457 and I kept the simple Stripe-style shape, plus a `request_id` so support can find a request in the logs. I also asked it to explain the N+1 query problem in more detail. That discussion led to the balance table below.
+It also found an issue with floating-point calculations. One unit had three payments that should add up to exactly $250.00, but using regular floats resulted in `249.99999999999997`.
 
-## 4. Where I corrected or rejected AI suggestions
+That helped me understand why using `DecimalField` for money was important. It also gave us a specific case to cover in the backend tests.
 
-- **Exam requirements notes.** The AI tried to edit my notes file of the exam's requirements to mark the optional items as planned. I rejected that edit. That file is only what the exam gives us, so the plan changes belong in `DESIGN.md` and the other docs. I keep that file for myself and don't commit it.
-- **Unneeded explanation in the docs.** The AI added a paragraph on why Vercel isn't used for the backend. I asked for it to be removed. It was useful to hear, but it didn't belong in the design docs.
-- **shadcn/ui.** The AI planned to use the shadcn component library with Radix and several extra packages. I wanted the shadcn look but a simpler setup, so we switched to plain Tailwind written in the shadcn style. It uses native `<dialog>` and `<select>`, with no component library. It also meant dropping shadcn's form helper, which would have needed another form library.
-- **Balances stored in a table.** The AI first designed balances as always calculated, never stored, with query tricks to avoid N+1. I wanted a separate table that keeps the running balance so the UI never sums the ledger. We changed the design to a `FeeBalance` table. The AI suggested updating it in the payment service inside the same transaction, instead of a database trigger, because it is easier to read and test. That is what the docs say now, and I can revisit it.
-- **Scope of the coding rules.** When the AI suggested adding my rules to my global file, I said the "and tests" principle applies to this repo only, since my global rules say not to add tests in legacy projects. So it is only in `docs/CODING_STYLE.md`. I also wanted that file visible in the repo, not hidden in my home folder.
-- **Where the AI asked me to decide, I did.** I did not accept its defaults on the optional items. I picked which ones to build, and added the sign-in and "who entered it" idea myself so I can show different users using the same endpoints.
+**Researching deployment options**
 
-## 5. How I reviewed the work
+I wanted to deploy the application so the reviewer could actually try it instead of only running it locally. Claude helped me check the hosting options and understand their limitations.
 
-This section covers how the design docs were checked. How the code was checked is not written up here yet.
+For example, we found that Render's free web service can sleep when idle, and its free PostgreSQL option has a limited lifetime. Because of that, I decided to use Neon for the database and Render for the backend.
 
-- **Against the brief.** I had the AI read both the `.docx` and the `README.md` brief, and I checked that the required items and the deliverables are all covered in the docs.
-- **Against the data.** I cross-checked the expected balances and statuses by running the seed through a script (see section 3), not just by reading the JSON.
-- **Business rules and edge cases in the docs.** I went through the rules the design has to handle: split payments, prepayments, overpayment, overdue on the due date versus the day after, dates and time zones, and the payment methods. I also had the AI re-read the backend design to look for gaps, which turned up the health check, startup checks, login throttling, and the time-zone handling.
-- **Reading the AI's output.** I reviewed each doc change before moving on, and asked for changes where it didn't fit (section 4).
+This also helped me prepare the README with a note that the first request might take some time because the backend can be sleeping.
 
+## 4. Decisions I made and changes I requested
 
-____
+I also added some optional features from the brief. I didn't add everything, but I picked the ones that I thought would make the application more complete and useful.
 
-### Generating code
+**Staff sign-in and payment tracking**
+
+Since I already planned to deploy the application, I wanted the reviewer to experience something closer to a complete application. I didn't want it to feel incomplete when someone opened it.
+
+I decided to add sign-in, but I also wanted to keep the implementation simple because this was still an exam project. A more complete authentication setup would take more time, so I went with a simpler approach that was enough for the demo.
+
+From there, adding the user who recorded each payment also made sense. Since we already had different staff users signing in, I thought it would be useful to know who entered a payment and when.
+
+**Payment history**
+
+I wanted the user to interact with the application instead of only viewing balances and statuses. Recording payments was already part of the main requirement, so adding payment history felt like a natural next step.
+
+It also makes it easier to see the previous payments made against a unit's fees.
+
+**Filtering and searching**
+
+I included filtering units by status and searching properties by address. I was already familiar with filtering, debounce, and this kind of functionality from my previous experience. I also thought this would be straightforward to implement with AI, so I decided to include it.
+
+**Adding properties and units**
+
+I included this because it didn't seem like it would take too much time, and it made the application more useful. Staff wouldn't need to rely only on the existing seed data.
+
+While testing the feature, I noticed that the annual fee amount was being assumed by the AI. That wasn't what I wanted. The staff should be able to decide the fee amount and due date instead of the system assuming a fixed amount.
+
+This is one of the things I learned while working with AI. It can make assumptions when the requirements aren't clear enough. I should have made that part more specific in the documentation from the beginning.
+
+I asked Claude to adjust the forms so staff could configure the annual fees when adding a property or a unit. The fees entered when creating a property would apply to all units under that property.
+
+**JSON upload**
+
+I also added a JSON upload feature. I noticed that the provided seed file had an `exported_on` date, so I thought the data could have come from an export in another system.
+
+I didn't want to make the feature too complicated for this project. I mainly wanted to let the reviewer upload a JSON file using the same format as the seed data and see how it works.
+
+I think this feature has more potential in a real application. It could eventually support batch imports from another system or even API integration. But for now, I kept it simple.
+
+**A separate balance table**
+
+One decision I made was to use a separate table to track the fee balances and statuses.
+
+Initially, Claude suggested calculating the balances directly from the payment records. But while thinking about the purpose of the application, I noticed that it is very focused on monitoring payment statuses, due dates, and outstanding balances.
+
+I thought it would be worth having a separate table for this instead of calculating everything from the payment records whenever the application needs to display the information. I discussed the trade-offs with Claude, and we adjusted the design to use a `FeeBalance` table.
+
+**Why I didn't add automatic next-year fee generation**
+
+I decided not to include this feature because I didn't have enough information to come up with a realistic business scenario for it.
+
+I did think about using a cron job to automatically create the next year's fee records for every unit. But I wasn't sure about the actual business rules, such as when the records should be created and whether staff should review them first.
+
+Since the requirements didn't provide enough details, I decided not to invent a workflow just to add another optional feature.
+
+## 5. Where I corrected or rejected AI suggestions
+
+I prefer keeping things simple, especially when adding more libraries or dependencies.
+
+For example, Claude initially suggested using shadcn/ui with additional packages. I liked the general look, but I didn't think we needed the extra dependencies for this project. I already knew the trade-offs of adding more libraries, so I asked Claude to use Tailwind and native components instead.
+
+Another example was the annual fee amount. As mentioned earlier, Claude initially assumed the amount. I noticed this while testing because it wasn't how I imagined the feature should work. I asked it to change the implementation so staff could set the fees themselves.
+
+I also made the decision to use a separate balance table instead of relying only on calculated values from the payment records. This was based on how important payment monitoring is to the application.
+
+## 6. How I checked the work
+
+I didn't rely only on Claude telling me that the code was working.
+
+For the backend, I asked Claude to run tests, especially for the business logic and payment rules. These are areas where it can test the code directly and check whether the calculations and validations behave as expected.
+
+For the frontend, I still opened the application and tested the actual UI myself. Claude can help with frontend code, but its ability to trace and test everything through the actual interface is more limited.
+
+I also checked the actual database records. This is something that makes me more confident because I can see whether the data was really saved correctly, instead of relying only on a successful API response.
+
+The latest backend test run had **131 passing tests**. GitHub Actions also runs the backend tests and frontend checks on every push. There are no frontend automated tests yet, so I still rely on manually testing the UI.
+
+There was also one incident where Claude told me that the frontend type check had passed, but it turned out that it was checking an older Docker build. I questioned the result, and after investigating, Claude found that the latest source files weren't inside the container. It rebuilt the container and ran the check again.
+
+That was a good reminder that even when AI says something passed, I still need to check whether it actually tested the latest changes.
+
+Overall, I used AI to help me understand, plan, and implement the project faster. But I still made the decisions, reviewed the results, and checked the application myself.
