@@ -333,3 +333,19 @@ Changes made after the first version of the code was generated, based on feedbac
 
 - `/import` ends with a short, friendly note to the reviewer (`components/ImportGuide.tsx`): why the upload exists (test data for the exam, same import as the seed file), what to expect (all or nothing, safe to repeat, add only), what a file may and may not contain, and a small example file.
 - It is static text, so it adds no API call. The accepted and rejected lists follow the rules in `services/importing.py` (docs/BACKEND.md 4.4), so update both if the import rules change.
+
+### 9.3 Screen reader improvements
+
+A review of the forms and their messages found gaps, which were fixed:
+
+- **Sign-in and import:** a validation error now shows a summary alert (`role="alert"`) and moves the focus to the first invalid field. Before, the field message appeared silently and the focus stayed on the button. Shared by `components/FormErrorSummary.tsx`.
+- **Required fields:** every field that is not marked optional is `aria-required` (done once in `Field`).
+- **Adding and removing rows** (units, annual fees): the focus moves to the new row, or back to the Add button after a removal, and an always-present status line says what happened ("Fee 2 added.").
+- **After saving:** the confirmation message receives the focus. A saved payment can remove the button that opened the dialog, which would otherwise leave the focus lost.
+- **Changing page:** the focus moves to the page heading (and waits for it while the page loads), so the new page is announced. A fresh page load is left alone.
+- **Names:** the "Full amount" button's accessible name now starts with its visible words. The payment form also lists a server error for a field it doesn't have, so nothing is silent.
+
+**Checked in a real browser** (Chrome, through the accessibility tree): accessible names, descriptions, invalid and required state of the fields, where the focus lands, which alerts and status messages exist, a focus trap in the dialogs, a phone-width layout, and colour contrast of the rendered text (all at least 4.5:1).
+
+**Not covered:** what a screen reader actually says. That needs VoiceOver, especially for how it handles an alert and a focus move happening together.
+

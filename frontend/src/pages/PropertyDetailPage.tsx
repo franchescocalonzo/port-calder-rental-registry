@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { getProperty } from "../api/endpoints";
@@ -30,6 +30,13 @@ export function PropertyDetailPage() {
   const [addUnitOpen, setAddUnitOpen] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   useDocumentTitle(property?.address ?? "Property");
+
+  // A saved payment can remove the button that opened the dialog, so the focus goes to the confirmation message.
+  useEffect(() => {
+    if (message) {
+      document.getElementById("property-message")?.focus();
+    }
+  }, [message]);
 
   if (error?.status === 404) {
     return <NotFoundPage message="Property not found." />;
@@ -75,7 +82,11 @@ export function PropertyDetailPage() {
             <PropertyStatusPill status={property.status} amount={formatMoney(property.outstanding_balance)} />
           </div>
 
-          {message && <Alert tone="success">{message}</Alert>}
+          {message && (
+            <Alert tone="success" id="property-message" tabIndex={-1} className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              {message}
+            </Alert>
+          )}
 
           <Card className="p-4 sm:p-6">
             <div className="flex items-center justify-between gap-3">

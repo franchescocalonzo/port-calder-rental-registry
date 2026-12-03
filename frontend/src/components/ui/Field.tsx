@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 export interface FieldControlProps {
   id: string;
   "aria-invalid": true | undefined;
+  "aria-required": true | undefined;
   "aria-describedby": string | undefined;
 }
 
@@ -30,7 +31,7 @@ export function Field({ id, label, error, hint, optional, hideLabel, children }:
         {label}
         {optional && <span className="font-normal text-muted-foreground"> (optional)</span>}
       </label>
-      {children({ id, "aria-invalid": error ? true : undefined, "aria-describedby": describedBy })}
+      {children({ id, "aria-invalid": error ? true : undefined, "aria-required": optional ? undefined : true, "aria-describedby": describedBy })}
       {hint && (
         <p id={hintId} className="text-sm text-muted-foreground">
           {hint}

@@ -115,6 +115,10 @@ function PaymentForm({ target, today, onCancel, onSaved }: PaymentFormProps) {
   }
 
   const problemFields = FIELD_ORDER.filter((name) => errors[name]);
+  // An error the server attaches to a field this form doesn't have is still shown, so it is never silent.
+  const otherProblems = Object.entries(errors).filter(
+    ([name]) => name !== "non_field_errors" && !(FIELD_ORDER as readonly string[]).includes(name),
+  );
 
   return (
     <form onSubmit={handleSubmit} noValidate className="grid gap-4">
@@ -128,7 +132,7 @@ function PaymentForm({ target, today, onCancel, onSaved }: PaymentFormProps) {
         </div>
       </div>
 
-      {(problemFields.length > 0 || formError) && (
+      {(problemFields.length > 0 || otherProblems.length > 0 || formError) && (
         <Alert tone="error">
           <p className="font-medium">Please fix the following:</p>
           <ul className="mt-1 list-disc pl-5">
@@ -137,6 +141,9 @@ function PaymentForm({ target, today, onCancel, onSaved }: PaymentFormProps) {
               <li key={name}>
                 {FIELD_LABELS[name]}: {firstMessageOf(errors, name)}
               </li>
+            ))}
+            {otherProblems.map(([name, messages]) => (
+              <li key={name}>{messages[0]}</li>
             ))}
           </ul>
         </Alert>
@@ -161,7 +168,7 @@ function PaymentForm({ target, today, onCancel, onSaved }: PaymentFormProps) {
               />
             </div>
             {/* One click fills in the whole remaining balance. It is still a normal, editable amount. */}
-            <Button variant="outline" aria-label={`Pay the full balance, ${formatMoney(fee.balance)}`} onClick={() => fillFullBalance()}>
+            <Button variant="outline" aria-label={`Full amount, ${formatMoney(fee.balance)}`} onClick={() => fillFullBalance()}>
               Full amount
             </Button>
           </div>

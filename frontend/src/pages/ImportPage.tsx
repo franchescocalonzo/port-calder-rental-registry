@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { importRegistry } from "../api/endpoints";
 import { ApiError, type FieldErrors } from "../api/request";
 import { ImportGuide } from "../components/ImportGuide";
+import { FormErrorSummary } from "../components/FormErrorSummary";
 import { Alert } from "../components/ui/Alert";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
@@ -31,6 +32,15 @@ export function ImportPage() {
   const [failureMessage, setFailureMessage] = useState<string | null>(null);
   const [summary, setSummary] = useState<ImportSummary | null>(null);
   const [uploading, setUploading] = useState(false);
+  // Counts the attempts, so the same file error is announced again if it happens twice in a row.
+  const [attempt, setAttempt] = useState(0);
+
+  // A file problem puts the focus back on the file field, where its message is.
+  useEffect(() => {
+    if (fileError) {
+      document.getElementById("import-file")?.focus();
+    }
+  }, [fileError, attempt]);
 
   /** Quick checks in the browser: a file was chosen, it is a .json file and it is not too big. */
   function checkFile(chosenFile: File | null): string | null {
@@ -54,6 +64,7 @@ export function ImportPage() {
     setFailureMessage(null);
 
     const problem = checkFile(file);
+    setAttempt((count) => count + 1);
     setFileError(problem);
     if (problem || !file) {
       return;
@@ -81,6 +92,7 @@ export function ImportPage() {
 
       <Card className="p-5">
         <form onSubmit={handleSubmit} noValidate className="grid gap-4">
+          {fileError && <FormErrorSummary key={attempt} problems={[`Registry file: ${fileError}`]} />}
           <Field id="import-file" label="Registry file" error={fileError ?? undefined} hint="A .json file, up to 1 MB.">
             {(control) => (
               <Input

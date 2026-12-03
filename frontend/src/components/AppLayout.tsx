@@ -79,11 +79,50 @@ function SidebarMenu({ username, onSignOut }: SidebarMenuProps) {
 export function AppLayout() {
   const { username, signOut } = useAuth();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, key: locationKey } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
 
   // Going to another page closes the phone menu.
   useEffect(() => setMenuOpen(false), [pathname]);
+
+  // After moving to another page inside the app, the focus goes to that page's heading, so a screen reader
+  // announces the new page and a keyboard user starts at the content. A fresh page load (key "default") is left alone.
+  // A page that loads its data first has no heading yet, so the focus waits for it (and gives up after a few seconds).
+  useEffect(() => {
+    if (locationKey === "default") {
+      return;
+    }
+    const main = document.getElementById("main");
+    const focusHeading = (): boolean => {
+      const heading = document.querySelector<HTMLElement>("#main h1");
+      if (!heading) {
+        return false;
+      }
+      heading.setAttribute("tabindex", "-1");
+      heading.focus({ preventScroll: true });
+      return true;
+    };
+    if (focusHeading() || !main) {
+      return;
+    }
+    const observer = new MutationObserver(() => {
+      // If the person has already moved the focus somewhere in the page, leave it there.
+      const stillUntouched = document.activeElement === document.body || document.activeElement === main;
+      if (!stillUntouched || focusHeading()) {
+        observer.disconnect();
+      }
+    });
+    observer.observe(main, { childList: true, subtree: true });
+    const giveUp = window.setTimeout(() => {
+      observer.disconnect();
+      main.setAttribute("tabindex", "-1");
+      main.focus({ preventScroll: true });
+    }, 3000);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(giveUp);
+    };
+  }, [pathname, locationKey]);
 
   /** Signs out on the server and in the browser, then shows the sign-in page. */
   async function handleSignOut() {

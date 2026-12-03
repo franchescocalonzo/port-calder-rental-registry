@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { ApiError, type FieldErrors } from "../api/request";
 import { useAuth } from "../auth/AuthContext";
-import { Alert } from "../components/ui/Alert";
+import { FormErrorSummary } from "../components/FormErrorSummary";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Field } from "../components/ui/Field";
@@ -22,6 +22,14 @@ export function LoginPage() {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // When a field has an error, move the focus to the first one, so a screen reader reads its message.
+  useEffect(() => {
+    const firstInvalidField = (["username", "password"] as const).find((name) => errors[name]);
+    if (firstInvalidField) {
+      document.getElementById(`login-${firstInvalidField}`)?.focus();
+    }
+  }, [errors]);
 
   // Someone who is already signed in has nothing to do here.
   if (signedInUser) {
@@ -64,7 +72,13 @@ export function LoginPage() {
       <Card className="p-5 sm:p-6">
         <h2 className="mb-4 text-lg font-semibold">Sign in</h2>
         <form onSubmit={handleSubmit} noValidate className="grid gap-4">
-          {formError && <Alert tone="error">{formError}</Alert>}
+          <FormErrorSummary
+            formError={formError}
+            problems={[
+              ...(errors.username ? [`Username: ${errors.username[0]}`] : []),
+              ...(errors.password ? [`Password: ${errors.password[0]}`] : []),
+            ]}
+          />
           <Field id="login-username" label="Username" error={errors.username?.[0]}>
             {(control) => (
               <Input

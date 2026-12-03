@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { createProperty } from "../api/endpoints";
 import { ApiError, type FieldErrors } from "../api/request";
 import { useFeeRows } from "../hooks/useFeeRows";
+import { useFocusTarget } from "../hooks/useFocusTarget";
 import { propertySchema } from "../schemas/property";
 import { parseForm } from "../schemas/parseForm";
 import type { PropertySummary } from "../types/api";
@@ -43,6 +44,9 @@ function AddPropertyForm({ onCancel, onCreated }: AddPropertyFormProps) {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const focusLater = useFocusTarget();
+  // Said out loud by screen readers (the status line in the form is always on the page).
+  const [announcement, setAnnouncement] = useState("");
 
   // When errors appear, move the focus to the first field that has one.
   useEffect(() => {
@@ -58,9 +62,18 @@ function AddPropertyForm({ onCancel, onCreated }: AddPropertyFormProps) {
     setUnitLabels((previous) => previous.map((label, position) => (position === index ? value : label)));
   }
 
-  /** Removes one unit row (the last remaining row can't be removed). */
+  /** Adds an empty unit row, puts the focus in it and announces it. */
+  function addUnit() {
+    setUnitLabels((previous) => [...previous, ""]);
+    focusLater(`add-property-unit-${unitLabels.length}`);
+    setAnnouncement(`Unit ${unitLabels.length + 1} added.`);
+  }
+
+  /** Removes one unit row (the last remaining row can't be removed), puts the focus on Add unit and announces it. */
   function removeUnit(index: number) {
     setUnitLabels((previous) => previous.filter((_label, position) => position !== index));
+    focusLater("add-property-add-unit");
+    setAnnouncement(`Unit ${index + 1} removed. ${unitLabels.length - 1} remaining.`);
   }
 
   /** Checks the form, then asks the server to create the property with its units and fees. */
@@ -118,10 +131,13 @@ function AddPropertyForm({ onCancel, onCreated }: AddPropertyFormProps) {
             <h3 className="font-semibold">Units</h3>
             <p className="text-sm text-muted-foreground">Add one or more units</p>
           </div>
-          <Button variant="outline" onClick={() => setUnitLabels((previous) => [...previous, ""])}>
+          <Button id="add-property-add-unit" variant="outline" onClick={addUnit}>
             <PlusIcon /> Add unit
           </Button>
         </div>
+        <p role="status" className="sr-only">
+          {announcement}
+        </p>
         {errors.units && <p className="text-sm font-medium text-destructive">{errors.units[0]}</p>}
 
         <ul aria-label="Units" className="grid gap-3">

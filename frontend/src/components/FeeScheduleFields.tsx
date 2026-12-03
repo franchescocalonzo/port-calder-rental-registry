@@ -1,4 +1,7 @@
+import { useState } from "react";
+
 import type { FieldErrors } from "../api/request";
+import { useFocusTarget } from "../hooks/useFocusTarget";
 import { cn } from "../lib/cn";
 import type { FeeRowValues } from "../schemas/fees";
 import { Button } from "./ui/Button";
@@ -30,6 +33,24 @@ export function feeFieldId(idPrefix: string, index: number, field: keyof FeeRowV
 
 /** The "Annual fees" section: one row per fee year (year applicable, amount, due date) that is added to the new unit(s). */
 export function FeeScheduleFields({ idPrefix, appliesTo, rows, onChange, errors, asOf, loading, loadFailed }: FeeScheduleFieldsProps) {
+  const focusLater = useFocusTarget();
+  // Said out loud by screen readers (the status line below is always on the page), so a row change is never silent.
+  const [announcement, setAnnouncement] = useState("");
+
+  /** Adds an empty row, puts the focus in its first field and announces it. */
+  function addRow() {
+    onChange([...rows, { year: "", amount: "", due_date: "" }]);
+    focusLater(feeFieldId(idPrefix, rows.length, "year"));
+    setAnnouncement(`Fee ${rows.length + 1} added.`);
+  }
+
+  /** Removes a row, puts the focus back on the Add fee button and announces it. */
+  function removeRow(index: number) {
+    onChange(rows.filter((_row, position) => position !== index));
+    focusLater(`${idPrefix}-add-fee`);
+    setAnnouncement(`Fee ${index + 1} removed. ${rows.length - 1} remaining.`);
+  }
+
   /** Changes one field of one row. */
   function changeRow(index: number, field: keyof FeeRowValues, value: string) {
     onChange(rows.map((row, position) => (position === index ? { ...row, [field]: value } : row)));
@@ -42,10 +63,13 @@ export function FeeScheduleFields({ idPrefix, appliesTo, rows, onChange, errors,
           <h3 className="font-semibold">Annual fees</h3>
           <p className="text-sm text-muted-foreground">These fees are added to {appliesTo}. Staff can change them.</p>
         </div>
-        <Button variant="outline" onClick={() => onChange([...rows, { year: "", amount: "", due_date: "" }])}>
+        <Button id={`${idPrefix}-add-fee`} variant="outline" onClick={addRow}>
           <PlusIcon /> Add fee
         </Button>
       </div>
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       {errors.fees && <p className="text-sm font-medium text-destructive">{errors.fees[0]}</p>}
       {loading && <p role="status" className="text-sm text-muted-foreground">Loading the usual fees...</p>}
       {loadFailed && <p className="text-sm text-muted-foreground">The usual fees could not be loaded. Add the fee rows yourself.</p>}
@@ -93,7 +117,7 @@ export function FeeScheduleFields({ idPrefix, appliesTo, rows, onChange, errors,
                   </Field>
                   </div>
                 </div>
-                <Button variant="ghost" aria-label={`Remove fee ${index + 1}`} onClick={() => onChange(rows.filter((_row, position) => position !== index))}>
+                <Button variant="ghost" aria-label={`Remove fee ${index + 1}`} onClick={() => removeRow(index)}>
                   <TrashIcon />
                 </Button>
               </div>

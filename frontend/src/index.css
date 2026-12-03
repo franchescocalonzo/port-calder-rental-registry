@@ -53,6 +53,10 @@
   * {
     border-color: var(--border);
   }
+  /* A heading or message that receives the focus from code (after a page change or a save) needs no ring. */
+  [tabindex="-1"]:focus {
+    outline: none;
+  }
   body {
     background-color: var(--background);
     color: var(--foreground);
